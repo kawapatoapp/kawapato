@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.16 (12/5)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.17 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
