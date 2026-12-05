@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.22 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.23 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -464,7 +464,7 @@ function btnState(){const b=$('go');b.classList.remove('wk0','wk1','wk2');
  if(sim){b.classList.add('wk2');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>試走終了'}
  else if(working()){b.classList.add('wk1');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>業務終了'}
  else{b.classList.add('wk0');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>業務開始'}
- $('sim').classList.toggle('gone',!!sim)} // 試走中は試走ボタンを隠す(場所は空けたまま。試走終了ボタンが代わり)
+ $('sim').classList.toggle('hide',!!sim)} // 試走中は試走ボタンを隠す(一番後ろなので、ほかのボタンは動かない。試走終了ボタンが代わり)
 function startGps(){if(wid!=null)return;if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
  $('msg').textContent='GPSの電波を待っています…';lock();startView();
  wid=navigator.geolocation.watchPosition(p=>{if(typeof npFeed==='function')npFeed(p.coords.latitude,p.coords.longitude,p.coords.accuracy,Date.now()); // 日報の記録(nippo.js)。試走中も裏で続ける

@@ -148,3 +148,5 @@ body.mapfull #mapw #wq{position:fixed;top:calc(84px + env(safe-area-inset-top,0p
 body.mapfull #loc{position:fixed;right:12px;bottom:calc(142px + env(safe-area-inset-bottom,0px));z-index:61}
 #mapw #ss{bottom:86px}
 body.mapfull #mapw #ss{bottom:calc(204px + env(safe-area-inset-bottom,0px))}
+/* β0.23: 全画面でもボタンは左寄せ(試走ボタンが消えても位置が変わらないように) */
+body.mapfull .btns{justify-content:flex-start}
