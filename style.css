@@ -126,3 +126,15 @@ body.mapfull #mapw #ss{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 #spd small,#spd2 small{font-size:.55em;font-weight:700;color:var(--mut)}
 #delta,#spd{white-space:nowrap}.ir>div{min-width:0}
 main{grid-template-columns:minmax(0,1fr)}
+/* β0.20: 業務ボタン(文字つき)と自動終了の問いかけ */
+.wk{height:52px;padding:0 14px;display:flex;align-items:center;gap:6px;border-radius:12px;font-size:16px;white-space:nowrap}
+.wk svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.wk.wk0{background:var(--ok);border-color:var(--ok);color:#fff}.wk.wk0 svg{fill:currentColor}
+.wk.wk1{background:#fff;color:#111;border:2px solid #111}.wk.wk1 svg{fill:currentColor}
+.wk.wk2{background:#fff;color:var(--early);border:2px solid var(--early)}
+@media (orientation:landscape) and (max-height:500px){.wk{height:44px}}
+#mapw #wq{position:absolute;left:8px;right:8px;top:8px;z-index:8;border:2px solid var(--ok);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#mapw #wq.hide{display:none}
+body.mapfull #mapw #wq{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));z-index:63}
+#wq .cb button{padding:14px 12px;font-size:18px}#wqY{background:var(--ok);border-color:var(--ok);color:#fff}
+.npb.start,.npb.end{background:var(--fg);color:var(--bg)}

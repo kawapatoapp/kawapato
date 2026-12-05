@@ -4,13 +4,15 @@
    ・移動でない状態が5分続いたら、止まった時刻から「待機」の行を作り、待機か休憩かを聞く。答えなければ待機のまま
    ・距離は移動中だけ足す(止まっている間のGPSのふらつきは入れない)。車のメーターとは少しずれるので目安 */
 const NP={MOVE_KMH:7,WIN:30,STOP_MIN:5,ACC:50,GAP:300}; // WIN=速さを見る時間(秒)/ACC=これより精度が悪い位置は使わない(m)/GAP=これ以上GPSが途切れたら空きとして扱う(秒)
-const KN={move:'移動',wait:'待機',rest:'休憩'};
+const KN={move:'移動',wait:'待機',rest:'休憩',start:'業務開始',end:'業務終了'};
+const isMark=r=>r.k==='start'||r.k==='end'; // 業務開始・終了の行(時間の長さを持たない印)
 let NPD=null,npFix=[],npLast=null,npAnc=null,npFirst=null,npLastMove=null,npPend=0,npSvT=0,npView='cur',npEd=-1;
 /* NPD={d:'YYYY-MM-DD', tl:最後に位置を受けた時刻, e:[{k:'move'|'wait'|'rest', t0:始まり(ミリ秒), pl:場所, dist:移動距離(m), q:未回答}]}
    行の終わりは次の行の始まり(最後の行は今、前の日は最後に位置を受けた時刻) */
 
 function npLoad(){const d=dkey(),c=LS.get('cn_nippo');
- if(c&&c.d!==d){if(c.e&&c.e.length)LS.set('cn_nippo_prev',c);NPD={d,e:[],tl:null};LS.set('cn_nippo',NPD)}
+ if(c&&c.d!==d){if(c.e&&c.e.length){const L=c.e[c.e.length-1];if(c.e.some(r=>r.k==='start')&&L.k!=='end')c.e.push({k:'end',t0:Math.max(c.tl||0,L.t0+1000),pl:'',dist:0}); // 業務終了を押さずに日付が変わった
+  LS.set('cn_nippo_prev',c)}NPD={d,e:[],tl:null};LS.set('cn_nippo',NPD)}
  else NPD=c&&c.e?c:{d,e:[],tl:null}}
 function npSave(force){const n=Date.now();if(!force&&n-npSvT<15000)return;npSvT=n;LS.set('cn_nippo',NPD)}
 function npDay(){if(NPD.d===dkey())return;npSave(true);npLoad();npFix=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npAsk()}
@@ -25,10 +27,11 @@ function npMove(t0,d){const c=npCur();if(c)t0=Math.max(t0,c.t0+1000);NPD.e.push(
 
 /* GPSの位置を1回受けるたびに呼ぶ(app.js の watchPosition から) */
 function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
- const f={t,x:X(lo),y:Y(la)};let c=npCur();
+ const f={t,x:X(lo),y:Y(la)};let c=npCur();if(c&&c.k==='end')return;
+ if(c&&c.k==='start'&&!c.pl)c.pl=npPlace(f.x,f.y); // 業務開始の場所は最初の位置で決める
  if(npLast&&t-npLast.t>NP.GAP*1000){ // GPSを止めていた・アプリを閉じていた
   const d=Math.hypot(f.x-npLast.x,f.y-npLast.y);
-  if(d<200){if(!c||c.k==='move')npStop(npLast.t,npLast)}   // ほぼ同じ場所 → 途切れた所から止まっていた
+  if(d<200){if(!c||c.k==='move'||c.k==='start')npStop(npLast.t,npLast)}   // ほぼ同じ場所 → 途切れた所から止まっていた
   else if(c&&c.k==='move')c.dist+=d;else npMove(npLast.t,d); // 離れた場所 → 移動していた(距離は直線で足す)
   npFix=[];npPend=0;npLastMove=null;npFirst=f;npAnc=f;c=npCur()}
  npSp.push(f);while(npSp.length>2&&t-npSp[1].t>=10000)npSp.shift();
@@ -38,7 +41,7 @@ function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
  npFix.push(f);while(npFix.length>2&&t-npFix[1].t>=NP.WIN*1000)npFix.shift();
  const a=npFix[0],sp=t-a.t,mv=sp>=NP.WIN*800&&Math.hypot(f.x-a.x,f.y-a.y)/(sp/1000)*3.6>=NP.MOVE_KMH;
  if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y));if(resting&&!sim)endRest()}else{c.dist+=npPend;npPend=0}npLastMove=f} // 動き出したら休憩モードも自動で終わる
- else{const s=npLastMove||npFirst;if((!c||c.k==='move')&&t-s.t>=NP.STOP_MIN*60000)npStop(s.t,s)}
+ else{const s=npLastMove||npFirst;if((!c||c.k==='move'||c.k==='start')&&t-s.t>=NP.STOP_MIN*60000)npStop(s.t,s)}
  npSave()}
 
 /* 今の速度(km/h)。直近10秒の位置の動きから。15秒以上位置が来ていなければ出さない。3km/h未満はGPSのふらつきとして0 */
@@ -47,12 +50,33 @@ function npSpeed(){const n=Date.now(),L=npSp[npSp.length-1];if(!L||n-L.t>15000||
  const a=npSp[0],dt=(L.t-a.t)/1000;if(dt<2)return null;const v=Math.hypot(L.x-a.x,L.y-a.y)/dt*3.6;return v<3?0:v}
 /* 休憩ボタン(app.js の休憩モード)を押したときは、休憩として記録 */
 function npRest(){npDay();const c=npCur();
- if(c&&c.k!=='move'){c.k='rest';c.q=false}else NPD.e.push({k:'rest',t0:Date.now(),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
+ if(c&&(c.k==='wait'||c.k==='rest')){c.k='rest';c.q=false}else NPD.e.push({k:'rest',t0:Date.now(),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
  npSave(true);npAsk();npRender()}
+
+/* 業務開始・業務終了の行(app.js から呼ぶ) */
+function npWork(k){npDay();const c=npCur();if(c&&c.q)c.q=false;
+ NPD.e.push({k,t0:Math.max(Date.now(),c?c.t0+1000:0),pl:k==='end'&&npLast?npPlace(npLast.x,npLast.y):'',dist:0});
+ if(k==='start'){npFix=[];npSp=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0}
+ npSave(true);npAsk();npWq(false);npRender()}
+
+/* ===== 自動の業務終了 =====
+   コースの終わり(残り300m以内)まで進み、事務所から100m以内で5分止まったら「業務を終わりますか」と聞く。答えなければ5分後に終了。
+   試走中は聞かない(試走を終えてから聞く) */
+let wqT=null;
+function npWq(v){$('wq').classList.toggle('hide',!v);if(!v)wqT=null}
+function npWorkCheck(){if(!working()||sim){npWq(false);return}
+ const c=npCur(),ok=c&&(c.k==='wait'||c.k==='rest')&&!c.ne&&Date.now()-c.t0>=NP.STOP_MIN*60000&&lastS!=null&&T-lastS<=300&&npLast&&OFF.some(o=>Math.hypot(o.x-npLast.x,o.y-npLast.y)<=100);
+ if(!ok){npWq(false);return}
+ if(!wqT)wqT=Date.now()+5*60000;
+ $('wq').classList.remove('hide');npAsk();$('wqT').textContent='答えなければ '+npHM(wqT)+' に自動で終了します';
+ if(Date.now()>=wqT){npWq(false);workEnd()}}
+$('wqY').onclick=()=>{npWq(false);workEnd()};
+$('wqN').onclick=()=>{const c=npCur();if(c)c.ne=true;npSave(true);npWq(false);npAsk()}; // この停車ではもう聞かない(動き出したら次の停車でまた判定)
+setInterval(()=>{npWorkCheck();npAsk()},2000);
 
 /* ===== 5分止まったときの問いかけ ===== */
 const npHM=t=>{const d=new Date(t);return f2(d.getHours())+':'+f2(d.getMinutes())};
-function npAsk(){const c=npCur(),v=!!(c&&c.q&&c.k==='wait');$('stq').classList.toggle('hide',!v);
+function npAsk(){const c=npCur(),v=!!(c&&c.q&&c.k==='wait'&&!sim&&$('wq').classList.contains('hide'));$('stq').classList.toggle('hide',!v);
  if(v){$('stqT').textContent=npHM(c.t0)+'から止まっています';$('stqP').textContent=c.pl?c.pl+' 付近':''}}
 function npAns(k){const c=npCur();if(!c||!c.q)return;c.k=k;c.q=false;npSave(true);npAsk();if(k==='rest'&&!resting&&!sim&&lines.length)startRest();npRender()} // 休憩と答えたら休憩モードに入る
 $('stqW').onclick=()=>npAns('wait');$('stqR').onclick=()=>npAns('rest');
@@ -68,10 +92,10 @@ function npRender(){if($('nippo').classList.contains('hide'))return;const D=npDa
  if(!ok){$('npKm').textContent='0.0 km';['npTm','npTw','npTr'].forEach(k=>$(k).textContent='0分');
   $('npL').innerHTML='<div class="lab" style="padding:12px 0">'+(npView==='cur'?'まだ記録がありません。GPSを始めると記録します(試走は記録しません)':'前の日の記録はありません')+'</div>';return}
  const sum={move:0,wait:0,rest:0};let km=0;
- const rows=D.e.map((r,i)=>{const t1=npEnd(D,i),du=t1-r.t0;sum[r.k]+=du;if(r.k==='move')km+=r.dist||0;
-  const live=i===D.e.length-1&&D===NPD&&D.d===dkey();
-  let h='<div class="npr" data-i="'+i+'"><span class="npt">'+npHM(r.t0)+'</span><span class="npb '+r.k+'">'+KN[r.k]+'</span><span class="npp">'+esc(r.pl||'')+(r.q?' <span class="lab">(自動)</span>':'')+'</span><span class="npd">'+(r.k==='move'?npKm(r.dist||0)+'<br>':'')+(live?'続いている':npDur(du))+'</span></div>';
-  if(i===npEd&&npView==='cur')h+='<div class="npe"><div class="cb">'+['move','wait','rest'].map(k=>'<button type="button" data-k="'+k+'" class="'+(k===r.k?'pri':'')+'">'+KN[k]+'</button>').join('')+'</div>'+
+ const rows=D.e.map((r,i)=>{const t1=npEnd(D,i),du=t1-r.t0,mk=isMark(r);if(!mk)sum[r.k]+=du;if(r.k==='move')km+=r.dist||0;
+  const live=!mk&&i===D.e.length-1&&D===NPD&&D.d===dkey();
+  let h='<div class="npr" data-i="'+i+'"><span class="npt">'+npHM(r.t0)+'</span><span class="npb '+r.k+'">'+KN[r.k]+'</span><span class="npp">'+esc(r.pl||'')+(r.q?' <span class="lab">(自動)</span>':'')+'</span><span class="npd">'+(mk?'':(r.k==='move'?npKm(r.dist||0)+'<br>':'')+(live?'続いている':npDur(du)))+'</span></div>';
+  if(i===npEd&&npView==='cur')h+='<div class="npe"><div class="cb'+(mk?' hide':'')+'">'+['move','wait','rest'].map(k=>'<button type="button" data-k="'+k+'" class="'+(k===r.k?'pri':'')+'">'+KN[k]+'</button>').join('')+'</div>'+
    '<label>始まり<input type="time" id="npE_t" value="'+npHM(r.t0)+'"></label><label>場所<input type="text" id="npE_p" value="'+esc(r.pl||'')+'" style="width:100%;margin:4px 0 0"></label>'+
    '<div class="warn" id="npE_m"></div><div class="cb"><button class="pri" type="button" id="npE_s">保存</button><button type="button" id="npE_x">やめる</button><button type="button" id="npE_d">行を消す</button></div></div>';
   return h});

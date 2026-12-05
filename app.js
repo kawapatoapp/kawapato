@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.19 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.20 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -43,7 +43,7 @@ const fm=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
 function setCourse(D){lines=[];segs=[];flat=[];ISS=[];META=null;BB=null;let s=0,tb=0,prev=null,psp=null;
  for(const o of (D&&D.lines)||[]){const pts=[];for(let i=0;i<o.c.length;i+=2)pts.push({x:X(o.c[i+1]),y:Y(o.c[i])});if(pts.length<2)continue;
   const k=o.k==='c'?'c':'l',sp=(k==='c'?(psp||o.sp):o.sp)||20,v=sp/3.6,li=lines.length,cl=k==='c'?null:o.cl;
-  pts.forEach((p,i)=>{p.li=li;
+  pts.forEach((p,i)=>{p.li=li;p.sp=sp;p.cl=cl;
    if(i){const d=Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y);s+=d;tb+=d/v;segs.push({a:pts[i-1],b:p,li,k,cl,lv:o.lv})}
    else if(prev){const d=Math.hypot(p.x-prev.x,p.y-prev.y);s+=d;tb+=d/v;if(d>0.01)segs.push({a:prev,b:p,li,k:'g',cl})}
    p.s=s;p.tb=tb;flat.push(p);
@@ -161,7 +161,7 @@ $('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
 
 /* ===== 画面の表示 ===== */
 /* 今の速度(GPSの位置の動きから。試走中は出さない) */
-const spdV=()=>sim||typeof npSpeed!=='function'?null:npSpeed();
+const spdV=()=>{if(sim){const q=flat[Math.min(sim.i+1,flat.length-1)];return q?q.sp:null}return typeof npSpeed==='function'?npSpeed():null}; // 試走中はその区間のコース速度
 const spdH=()=>{const v=spdV();return v==null?'--':Math.round(v)+'<small> km/h</small>'},spdT=()=>{const v=spdV();return v==null?'':Math.round(v)+' km/h'};
 const vis=(id,v)=>$(id).classList.toggle('hide',!v);
 function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
@@ -172,9 +172,9 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
   fsBar('<span style="color:var(--early)">休憩中 '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
  vis('restCard',0);
- if(!pos){fsBar('GPS・試走を始めると表示します','');draw();return}
+ if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':'業務開始・試走で表示します','');draw();return}
  vis('onCard',on);vis('offCard',!on);
- chip.textContent=sim?(sim.paused?'試走：一時停止中':'試走中'):on?'コース上':'コース外';chip.style.color=sim?'var(--early)':on?'var(--ok)':'var(--late)';
+ chip.textContent=sim?(sim.paused?'試走：一時停止中':'試走中'):!working()?'業務外':on?'コース上':'コース外';chip.style.color=sim?'var(--early)':!working()?'var(--mut)':on?'var(--ok)':'var(--late)';
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
   if(p0==null){e.textContent='--';e.style.color=''}
@@ -341,12 +341,13 @@ let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),M
 /* ===== 実際の走行の記録(日付つきで端末に保存。日付が変わったら消す) ===== */
 const dkey=()=>{const d=new Date();return d.getFullYear()+'-'+f2(d.getMonth()+1)+'-'+f2(d.getDate())};
 let day=dkey(),svS=null;
+const working=()=>{const w=LS.get('cn_work');return!!(w&&w.d===dkey())};
 function saveProg(force){if(sim||lastS==null)return;if(!force&&svS!=null&&Math.abs(lastS-svS)<20)return;svS=lastS;LS.set('cn_prog',{d:dkey(),id:idx.cur,s:lastS,a:asked})}
 function loadProg(){const p=LS.get('cn_prog');if(!p)return;if(p.d!==dkey()){LS.del('cn_prog');return}
  if(p.id===idx.cur&&segs.length&&p.s!=null){lastS=p.s;lastOn=ptAt(p.s);asked=!!p.a;svS=p.s}}
 function resetReal(){LS.del('cn_prog');LS.del('cn_rest');svS=null;const z={pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:false};
  resting=false;RST=null;$('rest').classList.toggle('on',!!(sim&&sim.paused));showRB(false);if(sim)sim.save=z;else restore(z)}
-function dayCheck(){if(day===dkey())return;day=dkey();resetReal();render()} // アプリを開いたとき・GPSを始めたときに確かめる
+function dayCheck(){if(day===dkey())return;day=dkey();if(wid!=null&&!working())stopGps();resetReal();if(typeof btnState==='function')btnState();render()} // アプリを開いたとき・GPSを始めたときに確かめる
 const saveIdx=()=>LS.set('cn_idx',idx),curC=()=>idx.list.find(c=>c.id===idx.cur),today=()=>{const d=new Date();return(d.getMonth()+1)+'/'+d.getDate()};
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -448,7 +449,7 @@ head();if(!(idx.cur&&selectCourse(idx.cur))){if(!idx.list.some(x=>x.v===2&&selec
 
 const TV='2026-12-03'; // 規約の版。変えると全員に再同意の画面が出る
 function showTerms(ro){$('terms').classList.remove('hide');$('tok').classList.toggle('hide',!!ro);$('tclose').classList.toggle('hide',!ro);$('tx').scrollTop=0}
-$('tok').onclick=()=>{LS.set('cn_terms',TV);$('terms').classList.add('hide')};
+$('tok').onclick=()=>{LS.set('cn_terms',TV);$('terms').classList.add('hide');if(working()&&lines.length)startGps()};
 $('tclose').onclick=()=>$('terms').classList.add('hide');
 $('tlink').onclick=e=>{e.preventDefault();showTerms(true)};
 if(LS.get('cn_terms')!==TV)showTerms(false);
@@ -456,23 +457,42 @@ if(LS.get('cn_terms')!==TV)showTerms(false);
 let wid=null,simT=null,wl=null;
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;dayCheck();if(wid!=null||simT)lock()});
-function stop(){if(wid!=null)navigator.geolocation.clearWatch(wid);wid=null;if(simT)clearInterval(simT);simT=null;$('go').classList.remove('on');$('sim').classList.remove('on');try{wl&&wl.release()}catch(e){}
- if(sim){restore(sim.save);sim=null;$('rest').classList.toggle('on',resting);$('msg').textContent='試走を終わりました';render()}} // 試走をやめたら、試走前の実際の走行の状態に戻す
+/* ===== 業務(業務開始〜業務終了のあいだだけGPSを使い、日報を記録する) =====
+   業務中の状態は日付つきで端末に保存。アプリを閉じても、同じ日なら開いたときに自動でGPSを再開する。日付が変わったら業務外 */
+function btnState(){const b=$('go');b.classList.remove('wk0','wk1','wk2');
+ if(sim){b.classList.add('wk2');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>試走終了'}
+ else if(working()){b.classList.add('wk1');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>業務終了'}
+ else{b.classList.add('wk0');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>業務開始'}
+ $('sim').classList.toggle('hide',!!sim)} // 試走中は試走ボタンを隠す(試走終了ボタンが代わり)
+function startGps(){if(wid!=null)return;if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
+ $('msg').textContent='GPSの電波を待っています…';lock();startView();
+ wid=navigator.geolocation.watchPosition(p=>{if(typeof npFeed==='function')npFeed(p.coords.latitude,p.coords.longitude,p.coords.accuracy,Date.now()); // 日報の記録(nippo.js)。試走中も裏で続ける
+  if(sim)return; // 試走中は画面を試走に任せる
+  $('msg').textContent='精度 約'+Math.round(p.coords.accuracy)+' m';
+  setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
+  e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})}
+function stopGps(){if(wid!=null)navigator.geolocation.clearWatch(wid);wid=null;if(!simT)try{wl&&wl.release()}catch(e){}}
+function workStart(){dayCheck();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+ LS.set('cn_work',{d:dkey(),t0:Date.now()});if(typeof npWork==='function')npWork('start');startGps();btnState();render()}
+function workEnd(){LS.del('cn_work');if(typeof npWork==='function')npWork('end');stopGps();if(resting)clearRest();showRB(false);
+ $('msg').textContent='業務を終了しました。日報ボタンで今日の記録を見られます';btnState();render()}
+/* 試走をやめる(業務中ならGPSと記録はそのまま続く)。試走前の実際の走行の状態に戻す */
+function stop(){if(simT)clearInterval(simT);simT=null;$('sim').classList.remove('on');
+ if(sim){restore(sim.save);sim=null;$('rest').classList.toggle('on',resting);$('msg').textContent='試走を終わりました'}
+ if(!working())stopGps();else lock();if(wid==null&&!simT)try{wl&&wl.release()}catch(e){}
+ btnState();render()}
 /* 実際の走行の状態をまとめて退避・復元(試走は別の進み具合で動かす) */
 function snap(){return{pos,heading,ref,lastS,lastOn,on,near0,guard,asked}}
 function restore(o){({pos,heading,ref,lastS,lastOn,on,near0,guard,asked}=o)}
-function simPause(v){sim.paused=v;$('rest').classList.toggle('on',v);$('msg').textContent=v?'試走：一時停止中(⏸ でつづきから再生)':'試走中(コースの再生。実際の走行の記録には影響しません)';render()}
+function simPause(v){sim.paused=v;$('rest').classList.toggle('on',v);$('msg').textContent=v?'試走：一時停止中(⏸ でつづきから再生)':'試走中(コースの再生。日報には記録しません)';render()}
 function startView(){follow=true;vc=null;if(R>3200)R=400}
-$('go').onclick=()=>{if(wid!=null){stop();return}stop();dayCheck();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
- if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
- $('msg').textContent='GPSの電波を待っています…';lock();$('go').classList.add('on');startView();
- wid=navigator.geolocation.watchPosition(p=>{$('msg').textContent='精度 約'+Math.round(p.coords.accuracy)+' m';if(typeof npFeed==='function')npFeed(p.coords.latitude,p.coords.longitude,p.coords.accuracy,Date.now()); // 日報の記録(nippo.js)
-  setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
-  e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};
+$('go').onclick=()=>{if(sim){stop();return} // 試走終了
+ if(working()){if(confirm('業務を終了しますか?(GPSと日報の記録が止まります)'))workEnd();return}
+ workStart()};
 /* 試走=コースの再生。毎回事務所(コースの始め)から。実際の走行の進み具合・通った区間・休憩の状態には触らない */
-$('sim').onclick=()=>{if(sim){stop();return}stop();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+$('sim').onclick=()=>{if(sim){stop();return}if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  sim={i:0,paused:false,save:snap()};restore({pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:true});
- showRB(false);$('rest').classList.remove('on');lock();$('sim').classList.add('on');startView();
+ showRB(false);$('rest').classList.remove('on');lock();$('sim').classList.add('on');btnState();startView();
  const put=()=>{const n=flat.length-1,a=flat[Math.min(sim.i,n)],b=flat[Math.min(sim.i+1,n)];setPos(a.x,a.y,a===b?heading:(Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI+360)%360)};
  put();simPause(false);
  simT=setInterval(()=>{if(!sim||sim.paused)return;sim.i+=5;if(sim.i>=flat.length-1){sim.i=flat.length-1;put();simPause(true);$('msg').textContent='試走：コースの終わり(事務所)に着きました';return}put()},800)};
@@ -483,4 +503,5 @@ async function fetchGpx(url){try{const r=await fetch(url,{cache:'no-cache'});if(
 (async()=>{const s=LS.get('cn_gates');if(s&&s.length)W=s;else{W=await fetchGpx('data/bridges_gates.gpx');if(!W.length)$('msg').textContent='橋・樋門データ(data/bridges_gates.gpx)を読み込めませんでした'}buildPts();render()})();
 (async()=>{const s=LS.get('cn_offs');OFF=toPts(s&&s.length?s:await fetchGpx('data/offices.gpx'));render()})();
 fetchGpx('data/notes.gpx').then(a=>{NOTE=toPts(a);render()});
+btnState();if(working()&&lines.length&&LS.get('cn_terms')===TV)startGps(); // 業務中に閉じていたら、開いたときに自動で再開
 setInterval(render,1000);fitMap();
