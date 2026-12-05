@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.20 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.21 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -178,10 +178,11 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
   if(p0==null){e.textContent='--';e.style.color=''}
-  else{const d=ns-p0,a=Math.abs(d),fd=a<600?fMS(a):a<3600?Math.round(a/60)+'分':Math.floor(a/3600)+'時間'+f2(Math.round(a%3600/60))+'分';
-   e.innerHTML=a<60?'定刻':fd+'<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'}
+  else{const d=sim?sim.dv:ns-p0,a=Math.abs(d); // 試走中は定刻から±30分のあいだをゆっくり揺らす(デモ用)
+   e.innerHTML=a<60?'定刻通り':Math.floor(a/60)+'分<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'} // いつも分で表す(秒は出さない、切り捨て)
+  $('dlab').style.visibility=p0!=null&&Math.abs(sim?sim.dv:ns-p0)<60?'hidden':''; // 定刻通りのときは「予定より」を消す
   nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
-  if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
+  if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
   $('spd').innerHTML=spdH();showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
   fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
@@ -491,11 +492,12 @@ $('go').onclick=()=>{if(sim){stop();return} // 試走終了
  workStart()};
 /* 試走=コースの再生。毎回事務所(コースの始め)から。実際の走行の進み具合・通った区間・休憩の状態には触らない */
 $('sim').onclick=()=>{if(sim){stop();return}if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
- sim={i:0,paused:false,save:snap()};restore({pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:true});
+ sim={i:0,paused:false,save:snap(),dv:0,dvv:0};restore({pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:true});
  showRB(false);$('rest').classList.remove('on');lock();$('sim').classList.add('on');btnState();startView();
  const put=()=>{const n=flat.length-1,a=flat[Math.min(sim.i,n)],b=flat[Math.min(sim.i+1,n)];setPos(a.x,a.y,a===b?heading:(Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI+360)%360)};
  put();simPause(false);
- simT=setInterval(()=>{if(!sim||sim.paused)return;sim.i+=5;if(sim.i>=flat.length-1){sim.i=flat.length-1;put();simPause(true);$('msg').textContent='試走：コースの終わり(事務所)に着きました';return}put()},800)};
+ simT=setInterval(()=>{if(!sim||sim.paused)return;sim.i+=5;
+  sim.dvv=Math.max(-20,Math.min(20,sim.dvv+(Math.random()-.5)*8));sim.dv+=sim.dvv;if(Math.abs(sim.dv)>1800){sim.dv=Math.sign(sim.dv)*1800;sim.dvv=-sim.dvv}if(sim.i>=flat.length-1){sim.i=flat.length-1;put();simPause(true);$('msg').textContent='試走：コースの終わり(事務所)に着きました';return}put()},800)};
 
 /* 橋・樋門と事務所: ZIPで読み込んだもの(端末に保存)を優先し、なければ data/ から読む。
    現場メモ data/notes.gpx は地図に表示するだけ。ファイルが無い・空・壊れている場合はスキップ */
