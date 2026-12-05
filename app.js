@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.21 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.22 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -166,7 +166,7 @@ const spdH=()=>{const v=spdV();return v==null?'--':Math.round(v)+'<small> km/h</
 const vis=(id,v)=>$(id).classList.toggle('hide',!v);
 function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
- vis('me',!follow&&!!pos);
+ const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
  const chip=$('chip');
  if(isRest()){vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent='休憩中';chip.style.color='var(--early)';
   $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
@@ -296,7 +296,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  cv.addEventListener('wheel',e=>{e.preventDefault();const C=center();if(!C)return;if(!(follow&&pos)){vc={...C};follow=false}R=clampR(R*(e.deltaY>0?1.25:0.8));lastTouch=Date.now();redraw()},{passive:false})})();
 $('zo').onclick=()=>{R=clampR(R*2);render()};$('zi').onclick=()=>{R=clampR(R/2);render()};
 $('all').onclick=()=>{fitAll();follow=false;lastTouch=Date.now();render()};
-$('me').onclick=()=>{follow=true;vc=null;hold=false;render()};
+$('loc').onclick=()=>{if(!pos)return;follow=true;vc=null;hold=false;render()};
 /* ===== 施設の検索・ナビ・全画面 ===== */
 const nrm=t=>String(t).normalize('NFKC').replace(/\s/g,'').toLowerCase(); // 全角/半角・空白の違いを無視
 $('srch').onclick=()=>{const v=$('sp').classList.contains('hide');vis('sp',v);$('srch').classList.toggle('on',v);if(v)setTimeout(()=>$('sq').focus(),50)};
@@ -464,7 +464,7 @@ function btnState(){const b=$('go');b.classList.remove('wk0','wk1','wk2');
  if(sim){b.classList.add('wk2');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>試走終了'}
  else if(working()){b.classList.add('wk1');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>業務終了'}
  else{b.classList.add('wk0');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>業務開始'}
- $('sim').classList.toggle('hide',!!sim)} // 試走中は試走ボタンを隠す(試走終了ボタンが代わり)
+ $('sim').classList.toggle('gone',!!sim)} // 試走中は試走ボタンを隠す(場所は空けたまま。試走終了ボタンが代わり)
 function startGps(){if(wid!=null)return;if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
  $('msg').textContent='GPSの電波を待っています…';lock();startView();
  wid=navigator.geolocation.watchPosition(p=>{if(typeof npFeed==='function')npFeed(p.coords.latitude,p.coords.longitude,p.coords.accuracy,Date.now()); // 日報の記録(nippo.js)。試走中も裏で続ける

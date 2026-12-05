@@ -138,3 +138,13 @@ main{grid-template-columns:minmax(0,1fr)}
 body.mapfull #mapw #wq{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));z-index:63}
 #wq .cb button{padding:14px 12px;font-size:18px}#wqY{background:var(--ok);border-color:var(--ok);color:#fff}
 .npb.start,.npb.end{background:var(--fg);color:var(--bg)}
+/* β0.22: ボタンを定位置に(業務ボタンは幅固定、試走中の試走ボタンは場所を空けたまま隠す)/地図右下の現在地ボタン */
+.wk{width:132px;justify-content:center}
+.ib.gone{visibility:hidden;pointer-events:none}
+#loc{position:absolute;right:10px;bottom:28px;z-index:5;width:50px;height:50px;padding:0;border-radius:50%;background:#1f2937;border:0;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+#loc svg{width:30px;height:30px;fill:none;stroke:#c7dbff;stroke-width:2.2;stroke-linecap:round}
+#loc .dot{fill:#c7dbff;stroke:none;display:none}#loc.on .dot{display:inline}
+#loc.na{opacity:.45}
+body.mapfull #loc{position:fixed;right:12px;bottom:calc(142px + env(safe-area-inset-bottom,0px));z-index:61}
+#mapw #ss{bottom:86px}
+body.mapfull #mapw #ss{bottom:calc(204px + env(safe-area-inset-bottom,0px))}
