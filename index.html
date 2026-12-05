@@ -1,0 +1,56 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>かわぱと！</title>
+<meta name="apple-mobile-web-app-title" content="かわぱと！">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<meta name="theme-color" content="#2d9cf5">
+<link rel="stylesheet" href="style.css"></head><body>
+<div id="splash"><img src="images/splash.webp" alt="かわぱと！ 河川巡視アプリ"><div id="sv"></div></div>
+<div id="terms" class="ov hide"><h2>かわぱと！ 利用規約(β版)</h2><div class="tx" id="tx">
+<p><b>1. このアプリについて</b><br>河川巡視の補助のために、kawapato-app(個人の開発者)が作ったアプリです。国や自治体などの公式サービスではありません。</p>
+<p><b>2. 安全</b><br>運転中は操作せず、停車してから操作してください。道路交通法、現地の指示、立入規制を守ってください。進入できるかどうかは、その場で自分で判断してください。</p>
+<p><b>3. 表示は目安です</b><br>予定時刻、距離、ポイントの位置には、GPSと地図の誤差が含まれます。ベータ版のため、正確さや動作は保証しません。</p>
+<p><b>4. データの扱い</b><br>コース、設定、同意の記録は、あなたの端末の中だけに保存され、外部のサーバーには送られません。位置情報も端末の中で処理します。</p>
+<p><b>5. 地図</b><br>国土地理院の地図を表示します(出典:国土地理院)。表示した範囲の地図画像を取得する通信が発生します(通信料は利用者の負担です)。</p>
+<p><b>6. コースデータの管理</b><br>読み込んだコースデータは、利用者が所属先の取り決めに従って管理してください。端末の紛失や、他の人への共有にご注意ください。</p>
+<p><b>7. 禁止事項</b><br>このアプリを無断で転載・再配布しないでください。</p>
+<p><b>8. 免責</b><br>このアプリの利用で生じた事故、遅延、データの消失などについて、作者は責任を負いません。</p>
+<p><b>9. 変更</b><br>規約は予告なく変更することがあります。変更後は、もう一度同意をお願いします。</p>
+<p><b>10. お問い合わせ</b><br>ご意見や不具合の報告は、メール(<span id="tmail"></span>)でお送りください。画面のいちばん下の「お問い合わせ」からも送れます。</p>
+<p class="lab">作者:kawapato-app / 制定:2026年11月29日 / 改定:2026年12月3日</p></div>
+<div class="ovf"><button class="pri" id="tok" type="button">同意して始める</button><button id="tclose" class="pri hide" type="button">閉じる</button></div></div>
+<header class="hd"><div class="top"><div class="lg"><img src="images/logo.webp" alt="かわぱと！ 河川巡視アプリ"><small id="ver"></small></div><span class="chip" id="chip">待機中</span><span id="clock"></span></div></header>
+<main>
+<button id="cbtn" type="button" style="width:100%;text-align:left;font-size:17px">▼ コースを追加してください</button>
+<div class="card hide" id="listCard"><div class="lab">コース一覧(端末の中だけに保存されます)</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div>
+<div id="info">
+<div class="card ic" id="onCard">
+<div class="ir"><div><div class="lab">予定との差</div><div class="num" id="delta">--</div></div><div style="text-align:right"><div class="lab">進捗</div><b id="prog">--</b></div></div>
+<div class="np"><div style="min-width:0;flex:1"><div id="nxl"><span class="lab">次のポイント </span><b id="nx">--</b></div><div id="nd1"></div><div id="nd2"></div></div><div class="tn hide" id="tn"></div></div></div>
+<div class="card ic hide" id="restCard"><div class="lab">休憩中(経過)</div><div class="mid" id="rEl">0:00</div>
+<div class="row"><div><div class="lab">再開予定</div><b id="rRe">--:--</b></div></div><div class="lab">終わったら ⏸ ボタンで、休憩前の位置から再開します</div></div>
+<div class="card ic hide" id="offCard"><div class="lab" id="tgLab">戻り地点</div>
+<div class="mid"><svg class="arrow" id="arr" viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21Z" fill="currentColor"/></svg><span id="tgDist">--</span></div>
+<div class="row"><div><div class="lab">方角</div><b id="tgDir">--</b></div><div><div class="lab">そこの予定</div><b id="tgPlan">--:--</b></div></div></div>
+</div>
+<div id="mapw"><canvas id="cv"></canvas><div class="bal hide" id="bal"><b></b><div></div></div>
+<div class="card hide" id="ss"><b id="ssN"></b> <span class="lab" id="ssD"></span><div class="cb"><button class="pri" id="nav" type="button">🚗 ナビで行く</button><button id="ssX" type="button">選択をやめる</button></div></div><div class="warn" id="warn"></div>
+<div class="card hide" id="rb"><b>休憩地点です</b> <span class="lab" id="rbN2"></span><div class="cb"><button class="pri" id="rbY" type="button">休憩する</button><button id="rbN" type="button">あとで</button></div></div></div>
+<div class="btns"><button class="ib tg" id="go" type="button" aria-label="GPS" title="GPS"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button class="ib tg" id="sim" type="button" aria-label="試走" title="試走"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17h-2v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6-6h15m-6 0v-5"/></svg></button><button class="ib tg" id="rest" type="button" aria-label="休憩" title="休憩"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" style="stroke-width:3"/></svg></button><button class="ib" id="zo" type="button" aria-label="縮小" title="縮小"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M21 21l-6-6M7 10h6"/></svg></button><button class="ib" id="zi" type="button" aria-label="拡大" title="拡大"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M21 21l-6-6M7 10h6M10 7v6"/></svg></button><button class="ib" id="all" type="button" aria-label="コース全体" title="コース全体"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="ib tg" id="srch" type="button" aria-label="施設を探す" title="施設を探す"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M21 21l-5.5-5.5"/></svg></button><button class="ib tg" id="fs" type="button" aria-label="地図を全画面" title="地図を全画面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button class="hide" id="me" type="button">◎ 現在地</button></div>
+<div class="card hide" id="sp"><input id="sq" type="search" placeholder="橋・樋門の名前の一部(例: 開勇)" autocomplete="off"><div id="sr"></div></div>
+<div class="hide" id="fsb"></div>
+<div class="lab" id="msg"></div>
+<details><summary>時刻の設定(このコース)</summary>
+<label>開始<input id="c_st" type="time"></label>
+<label>終了<input id="c_en" type="time"></label>
+<label>昼休み(分)<input id="c_lu" type="number" min="0"></label>
+<label>昼休み地点(橋・樋門の何回目の通過か)<br><select id="c_rp"></select></label>
+<div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div>
+<label>地図の見た目<br><select id="mapst"><option value="std">標準</option><option value="pale">淡色</option><option value="mono">白黒(地図だけ)</option></select></label>
+<label class="ck"><input type="checkbox" id="dbg">デバッグ表示</label>
+<pre class="dbg hide" id="dbgI"></pre>
+</details>
+<div class="lab" style="text-align:center;padding:6px 0 14px"><a href="#" id="tlink" style="color:inherit">利用規約</a>　・　<a href="#" id="mail" style="color:inherit">お問い合わせ</a>　・　© 2026 kawapato-app</div></main>
+<script src="app.js"></script></body></html>

@@ -1,0 +1,475 @@
+const $=id=>document.getElementById(id);
+const VER='β0.16 (12/5)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
+const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+
+/* ===== コースごとの初期値(勤務時間・いつもの昼休み地点) =====
+   昼休み地点は [橋・樋門の名前, 何回目の通過]。通過は①②⑤(巡視・徒歩)の線で通った回だけ数える(③④の移動では数えない)。
+   冬の昼休み地点は未定のため、夏と同じ地点を仮に入れている。Bの終了時刻は未定(空欄) */
+const DEFS={A:{st:'09:00',en:'16:15',rest:['東10丁目橋(市)',2]},
+ B:{st:'09:00',en:'',rest:['開勇橋(道)',2]},
+ C:{st:'09:00',en:'16:30',rest:['2枚橋(道)',2]},
+ D:{st:'09:00',en:'16:00',enW:'13:00',rest:['月形大橋(道)',1]}};
+const LUNCH=60;          // 昼休みの初期値(分)。会社規定で見せるときは45に変える
+const COUNT_CL=[1,2,5];  // 通過回数を数える線の区分
+const REST_R=80;         // 昼休み地点の通過判定の範囲(m)。橋は名前で自動的に広げる(下の rMul)
+const WP_R=100,WP_FAR=300; // 次のポイント: 線から100m以内を通過とみなす/通らない点は300m以内なら最寄りに置く
+const GUARD=3000;        // 休憩明けは、休憩前の位置から前後この距離(m)だけを探す
+const BACK_MS=20000;
+const AHEAD=1000,CHEV=80,TURN_SHOW=1500; // 強調する先の距離/向きの印の間隔/曲がりの矢印を地図に出す距離(m)     // 地図を指で動かしたあと、自動で現在地に戻るまでの時間
+const RMIN=50,RMAX=51200;// 地図の表示半径(m)の範囲
+/* 橋・樋門の色分け(名前に「樋門」→樋門、「橋」→橋)。コースから外れた点は同じ色を薄く小さく描く */
+const COL={gate:'#f59e0b',bridge:'#8b5cf6',other:'#6b7280',pin:'#e11d48'};
+/* 線の色(基準色): ①巡視10 赤 ②巡視20 黄 ③移動30 青 ④移動40 紫 ⑤徒歩2 緑 */
+const LCOL={1:'#ff0000',2:'#c8c800',3:'#0000ff',4:'#aa0075',5:'#00d000',0:'#0b57d0'};
+const ME_COL='#1e3a8a'; // 現在地の矢印(赤い線と区別するため濃い紺)
+const MAIL=['kawapato-app','gmail.com']; // お問い合わせ先(HTMLには書かず、使うときに組み立てる)
+const typeOf=n=>/樋門/.test(n)?'gate':/橋/.test(n)?'bridge':'other',TYN={gate:'樋門',bridge:'橋',other:'その他',pin:'地図で選んだ地点'};
+/* 大橋案: 大きい橋はポイントが線から離れていることがあるので、通過の判定範囲を名前で広げる。「大橋」×3、ほかの橋×1.5、樋門などはそのまま */
+const BIG_MUL=3,BR_MUL=1.5,rMul=n=>typeOf(n)!=='bridge'?1:/大橋/.test(n)?BIG_MUL:BR_MUL;
+
+let lines=[],segs=[],flat=[],T=1,TB=1,BB=null,WP=[],RC=[],FAR=[],ALLP=[],PL=null,RSP=null,W=[],OFF=[],NOTE=[],ISS=[],META=null,DBR=[];
+let nxt=null,turns=[];const TMIN=45,TWIN=25;
+const fm=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+
+/* ===== コースの組み立て =====
+   線は届いた順・向きのまま使う(並べ替えない)。
+   線と線のすき間は座標で測って距離・時間に入れる(速度は次の線)。仮つなぎ(connector)は直前の線の速度で走る扱い。
+   s=事務所からの距離(m)、tb=速度どおりに走ったときの経過時間(秒) */
+function setCourse(D){lines=[];segs=[];flat=[];ISS=[];META=null;BB=null;let s=0,tb=0,prev=null,psp=null;
+ for(const o of (D&&D.lines)||[]){const pts=[];for(let i=0;i<o.c.length;i+=2)pts.push({x:X(o.c[i+1]),y:Y(o.c[i])});if(pts.length<2)continue;
+  const k=o.k==='c'?'c':'l',sp=(k==='c'?(psp||o.sp):o.sp)||20,v=sp/3.6,li=lines.length,cl=k==='c'?null:o.cl;
+  pts.forEach((p,i)=>{p.li=li;
+   if(i){const d=Math.hypot(p.x-pts[i-1].x,p.y-pts[i-1].y);s+=d;tb+=d/v;segs.push({a:pts[i-1],b:p,li,k,cl,lv:o.lv})}
+   else if(prev){const d=Math.hypot(p.x-prev.x,p.y-prev.y);s+=d;tb+=d/v;if(d>0.01)segs.push({a:prev,b:p,li,k:'g',cl})}
+   p.s=s;p.tb=tb;flat.push(p);
+   if(!BB)BB={x0:p.x,x1:p.x,y0:p.y,y1:p.y};else{BB.x0=Math.min(BB.x0,p.x);BB.x1=Math.max(BB.x1,p.x);BB.y0=Math.min(BB.y0,p.y);BB.y1=Math.max(BB.y1,p.y)}});
+  if(k==='l')psp=sp;prev=pts[pts.length-1];lines.push({pts,s1:s,k,cl,sp,lv:o.lv,n:o.n})}
+ T=s||1;TB=tb||1;META=(D&&D.meta)||null;
+ ISS=((D&&D.issues)||[]).filter(i=>isFinite(i.lat)&&isFinite(i.lon)).map(i=>({...i,x:X(i.lon),y:Y(i.lat)}));
+ nxt=null;lastS=null;lastOn=null;on=false;guard=false;asked=false;calcTurns();buildPts()}
+function at(s){const F=flat;let lo=0,hi=F.length-1;if(s<=F[0].s)return[F[0],F[0],0];if(s>=F[hi].s)return[F[hi],F[hi],0];
+ while(hi-lo>1){const m=(lo+hi)>>1;if(F[m].s<=s)lo=m;else hi=m}const a=F[lo],b=F[hi],d=b.s-a.s;return[a,b,d>0?(s-a.s)/d:0]}
+function tbAt(s){if(!flat.length)return 0;const[a,b,u]=at(s);return a.tb+(b.tb-a.tb)*u}
+function ptAt(s){if(!flat.length)return null;const[a,b,u]=at(s);return{x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,s,li:b.li,d:0}}
+function proj(g,x,y){const ax=g.a.x,ay=g.a.y,dx=g.b.x-ax,dy=g.b.y-ay,L=dx*dx+dy*dy;let t=L?((x-ax)*dx+(y-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));
+ const qx=ax+t*dx,qy=ay+t*dy;return{d:Math.hypot(x-qx,y-qy),s:g.a.s+t*Math.sqrt(L),li:g.li,x:qx,y:qy}}
+function nearest(x,y){let m=1e9;const all=[];for(const g of segs){const h=proj(g,x,y);if(h.d<m)m=h.d;all.push(h)}return{m,c:all.filter(h=>h.d<=m+15)}}
+/* 点(px,py)のそばを通る回(通過)をコースの順に拾う。filt に合わない線では数えない */
+function visits(px,py,rad,filt){const out=[];let cur=null;
+ for(const g of segs){if(!filt(g)){if(cur){out.push(cur);cur=null}continue}
+  const h=proj(g,px,py);if(h.d<=rad){if(!cur)cur={d:h.d,s:h.s};else if(h.d<cur.d){cur.d=h.d;cur.s=h.s}}else if(cur){out.push(cur);cur=null}}
+ if(cur)out.push(cur);return out}
+function mergeV(v){v.sort((a,b)=>a.s-b.s);const o=[];for(const e of v){const l=o[o.length-1];if(l&&e.s-l.s<150){if(e.d<l.d)Object.assign(l,e)}else o.push({...e})}return o}
+/* 次のポイント(WP)と昼休み地点の候補(RC)を作る。同じ名前の点は1つの橋として数える */
+function buildPts(){WP=[];RC=[];DBR=[];
+ if(segs.length){const by=new Map();for(const w of W){if(!by.has(w[0]))by.set(w[0],[]);by.get(w[0]).push({x:X(w[2]),y:Y(w[1])})}
+  for(const[n,ps]of by){let v=[];const mu=rMul(n);for(const p of ps)v=v.concat(visits(p.x,p.y,WP_R*mu,()=>true).map(e=>({...e,x:p.x,y:p.y})));v=mergeV(v);
+   if(!v.length){let b=null;for(const p of ps){const r=nearest(p.x,p.y);if(r.m<=WP_FAR){const h=r.c.reduce((a,c)=>c.d<a.d?c:a);if(!b||h.d<b.d)b={d:h.d,s:h.s,x:p.x,y:p.y}}}if(b)v=[b]}
+   v.forEach(e=>WP.push({n,x:e.x,y:e.y,s:e.s}));
+   if(v.length)for(const p of ps)DBR.push({x:p.x,y:p.y,r:REST_R*mu,t:typeOf(n)}); // デバッグ表示用の判定範囲
+   let r=[];for(const p of ps)r=r.concat(visits(p.x,p.y,REST_R*mu,g=>COUNT_CL.includes(g.cl)));
+   mergeV(r).forEach((e,i)=>RC.push({n,i:i+1,s:e.s,key:n+'#'+(i+1)}))}
+  WP.sort((a,b)=>a.s-b.s);RC.sort((a,b)=>a.s-b.s)}
+ WP.forEach(w=>w.t=typeOf(w.n));const onN=new Set(WP.map(w=>w.n));
+ FAR=W.filter(w=>!onN.has(w[0])).map(w=>({n:w[0],x:X(w[2]),y:Y(w[1]),t:typeOf(w[0])}));
+ ALLP=W.map(w=>({n:w[0],la:w[1],lo:w[2],x:X(w[2]),y:Y(w[1]),t:typeOf(w[0])})); // タップで選べる施設
+ fillRest();updPlan()}
+function fillRest(){const sel=$('c_rp'),c=curC(),want=c&&c.cfg?c.cfg.rest||'':'';sel.innerHTML='';
+ const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
+ add('','(選んでください)');RC.forEach(r=>add(r.key,r.n+' '+r.i+'回目 ('+(r.s/1000).toFixed(1)+' km)'));
+ sel.value=RC.some(r=>r.key===want)?want:''}
+
+/* ===== 定刻(案B) =====
+   速度どおりの時間 TB を、(終了−開始−昼休み)に収まるよう倍率kで一律にのばす(徒歩も含む)。kは1日通して1つ */
+const ids=['c_st','c_en','c_lu','c_rp'];
+const hm=v=>{const[a,b]=(v||'0:0').split(':');return a*3600+b*60};
+function updPlan(){const c=curC(),st=$('c_st').value,en=$('c_en').value,lu=Math.max(0,+$('c_lu').value||0)*60,key=$('c_rp').value,r=RC.find(o=>o.key===key);
+ PL=null;RSP=null;const w=[];
+ if(segs.length){
+  if(!r){const want=c&&c.cfg?c.cfg.rest:'';w.push(want?'いつもの昼休み地点('+want.replace('#',' ')+'回目)が見つかりません。時刻の設定で選んでください':'昼休み地点が未選択です(昼休みなしで計算)')}
+  if(!st||!en)w.push('時刻の設定で、開始・終了の時刻を入れてください');
+  else{const S=hm(st),E=hm(en),rs=r?r.s:null,use=E-S-(rs!=null?lu:0);
+   if(use<=0)w.push('終了時刻が早すぎます');else{PL={st:S,en:E,lu,rs,k:use/TB,use};if(rs!=null)RSP={...ptAt(rs),n:r.n}}}}
+ $('warn').textContent=w.join(' / ');dbgInfo()}
+function plan(s){return PL?PL.st+tbAt(s)*PL.k+(PL.rs!=null&&s>PL.rs+1?PL.lu:0):null}
+function depart(s){if(!PL)return null;if(PL.rs!=null&&Math.abs(s-PL.rs)<300)return PL.st+tbAt(PL.rs)*PL.k+PL.lu;return plan(s)} // 休憩明けに出発すべき時刻
+
+const f2=n=>String(n).padStart(2,'0'),fHM=t=>t==null?'--:--':f2(Math.floor(t/3600)%24)+':'+f2(Math.floor(t%3600/60)),fMS=t=>Math.floor(t/60)+':'+f2(Math.round(t%60));
+const fDur=t=>{t=Math.max(0,Math.floor(t));return t>=3600?Math.floor(t/3600)+':'+f2(Math.floor(t%3600/60))+':'+f2(t%60):Math.floor(t/60)+':'+f2(t%60)};
+const fH=t=>Math.floor(t/3600)+'時間'+f2(Math.round(t%3600/60))+'分';
+const dirs=['北','北東','東','南東','南','南西','西','北西'];
+let pos=null,heading=null,ref=null,lastS=null,lastOn=null,on=false,R=400,near0=null,guard=false,asked=false;
+
+/* 次の曲がり: コース全体を5mごとにたどり、線のつなぎ目もまたいで探す。
+   前後25mの向きの変化が45°以上、かつ前後50mで見ても35°以上のときだけ曲がりとする(手描きの小さなガタつきを無視)。
+   さらに前後50m先の点がどちらも25m以上離れていること(行き過ぎて戻るジグザグを除く)。
+   往復の折り返しもここでUターンとして拾える */
+function calcTurns(){turns=[];if(flat.length<2)return;const ST=5,S1=flat[flat.length-1].s,Q=[];
+ for(let s=0;s<=S1;s+=ST)Q.push(ptAt(s));
+ const hd=(a,b)=>Math.atan2(b.x-a.x,b.y-a.y),ang=(i,n)=>{if(i-n<0||i+n>=Q.length)return 0;const a=Q[i-n],c=Q[i],b=Q[i+n];
+  if(Math.hypot(c.x-a.x,c.y-a.y)<1||Math.hypot(b.x-c.x,b.y-c.y)<1)return 0;const d=(hd(c,b)-hd(a,c))*180/Math.PI;return((d+540)%360)-180};
+ const far=(i,n)=>i-n>=0&&i+n<Q.length&&Math.hypot(Q[i-n].x-Q[i].x,Q[i-n].y-Q[i].y)>=25&&Math.hypot(Q[i+n].x-Q[i].x,Q[i+n].y-Q[i].y)>=25;
+ const cand=[];for(let i=0;i<Q.length;i++){const a1=ang(i,5);if(Math.abs(a1)<TMIN)continue;const a2=ang(i,10);if(Math.abs(a2)<35)continue;
+  if(!far(i,10))continue; // 前後50mのどちらかで25m以上離れていない=手描きのジグザグ(行き過ぎて戻る)なので曲がりにしない
+  cand.push({s:Q[i].s,t:Math.abs(a2)>Math.abs(a1)?Math.sign(a1)*Math.abs(a2):a1})}
+ for(let i=0;i<cand.length;){let best=cand[i],k=i+1;while(k<cand.length&&cand[k].s-cand[k-1].s<=15){if(Math.abs(cand[k].t)>Math.abs(best.t))best=cand[k];k++}turns.push(best);i=k}
+ /* 往復の折り返し(寄り道の先端): 前後100mの点どうしが近く、先端だけ離れている所をUターンとして確実に拾う(先端の手描きの乱れに強い) */
+ const U=[];for(let i=20;i+20<Q.length;i++){const a=Q[i-20],c=Q[i],b=Q[i+20],ac=Math.hypot(c.x-a.x,c.y-a.y),cb=Math.hypot(b.x-c.x,b.y-c.y),ab=Math.hypot(b.x-a.x,b.y-a.y);
+  if(ac>60&&cb>60&&ab<.35*Math.min(ac,cb))U.push({s:c.s,sc:ac+cb-ab})}
+ for(let i=0;i<U.length;){let best=U[i],k=i+1;while(k<U.length&&U[k].s-U[k-1].s<=30){if(U[k].sc>best.sc)best=U[k];k++}
+  turns=turns.filter(o=>Math.abs(o.s-best.s)>=40);turns.push({s:best.s,t:180});i=k}
+ turns.sort((a,b)=>a.s-b.s);
+ turns.forEach(o=>{const a=Math.abs(o.t);o.c=a>=158?'u':a>=113?135:a>=68?90:45;o.r=o.t>0});
+ /* 線の端の重なり(行き過ぎて少し戻る手描きの誤差)は、強い曲がりが60m以内に2つ続く形になるので、組にして取り除く */
+ const bad=new Set();for(let i=0;i+1<turns.length;i++){const a=turns[i],b=turns[i+1];if(b.s-a.s<60&&Math.abs(a.t)>=113&&Math.abs(b.t)>=113){bad.add(a);bad.add(b)}}
+ turns=turns.filter(o=>!bad.has(o))}
+const TI={45:['M8 21V13l8-8','M10.5 5H16v5.5'],90:['M7 21V9h11','M14 5l4 4-4 4'],135:['M7 21V9l10 10','M11.5 19H17v-5.5'],u:['M6 21V9a5 5 0 0 1 10 0v10','M12.5 15.5 16 19l3.5-3.5']};
+function showTurn(){const tn=$('tn'),o=turns.find(x=>x.s>lastOn.s+2);
+ if(!o){tn.classList.add('hide');return}
+ const d=o.s-lastOn.s,p=TI[o.c];tn.classList.remove('hide');tn.classList.toggle('near',d<=30);
+ tn.innerHTML='<svg class="'+(o.c!=='u'&&!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg><b>'+fm(d)+'</b>';tn.setAttribute('aria-label','次の曲がりまで '+fm(d))}
+
+/* ===== 現在地の更新 ===== */
+function setPos(x,y,hd){pos={x,y};
+ if(hd!=null)heading=hd;else{if(!ref)ref={x,y};else if(Math.hypot(x-ref.x,y-ref.y)>6){heading=(Math.atan2(x-ref.x,y-ref.y)*180/Math.PI+360)%360;ref={x,y}}}
+ if(isRest()||!segs.length){render();return} // 休憩中は位置(地図)だけ動かし、進み・次のポイントは止める(試走は休憩中でも進む)
+ const r=nearest(x,y);let o=on?r.m<=50:r.m<=35,h=null;
+ if(o){h=lastS==null?r.c.reduce((a,b)=>b.s<a.s?b:a):r.c.reduce((a,b)=>Math.abs(b.s-lastS)<Math.abs(a.s-lastS)?b:a); // 最初は事務所側(一番手前)を選ぶ
+  if(guard&&Math.abs(h.s-lastS)>GUARD)o=false} // 休憩明けは、休憩前の位置の近くに戻るまでコース外扱い
+ on=o;
+ if(on){const ps=lastS;lastS=h.s;lastOn=h;guard=false;
+  if(!sim&&PL&&PL.rs!=null&&ps!=null&&ps<PL.rs&&lastS>=PL.rs&&lastS-ps<500&&!asked){asked=true;showRB(true)}
+  saveProg()}
+ near0=r.c.reduce((a,b)=>b.d<a.d?b:a);render()}
+
+/* ===== 休憩モード ===== */
+let resting=false,RST=null,rbT=null,sim=null; // sim=試走中の状態 {i,paused,save}。save=試走前の実際の走行の状態
+const isRest=()=>resting&&!sim; // 試走中は休憩の表示をしない(試走は実際の走行と別)
+function showRB(v){$('rb').classList.toggle('hide',!v);if(v){$('rbN2').textContent=RSP?RSP.n+' 付近':'';clearTimeout(rbT);rbT=setTimeout(()=>showRB(false),180000)}}
+function startRest(){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+ RST={id:idx.cur,s:lastS,t0:Date.now()};LS.set('cn_rest',RST);resting=true;showRB(false);$('rest').classList.add('on');render()}
+function endRest(){resting=false;LS.del('cn_rest');if(RST&&RST.s!=null){lastS=RST.s;lastOn=ptAt(RST.s);guard=true;on=false}RST=null;$('rest').classList.remove('on');saveProg(true);render()}
+function clearRest(){resting=false;RST=null;LS.del('cn_rest');$('rest').classList.remove('on')}
+$('rest').onclick=()=>{if(sim){simPause(!sim.paused);return}resting?endRest():startRest()}; // 試走中は再生の一時停止・再開
+$('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
+
+/* ===== 画面の表示 ===== */
+const vis=(id,v)=>$(id).classList.toggle('hide',!v);
+function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
+ if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
+ vis('me',!follow&&!!pos);
+ const chip=$('chip');
+ if(isRest()){vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent='休憩中';chip.style.color='var(--early)';
+  $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
+  fsBar('<span style="color:var(--early)">休憩中 '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
+ vis('restCard',0);
+ if(!pos){fsBar('GPS・試走を始めると表示します','');draw();return}
+ vis('onCard',on);vis('offCard',!on);
+ chip.textContent=sim?(sim.paused?'試走：一時停止中':'試走中'):on?'コース上':'コース外';chip.style.color=sim?'var(--early)':on?'var(--ok)':'var(--late)';
+ let tg=null;
+ if(on){const p0=plan(lastOn.s),e=$('delta');
+  if(p0==null){e.textContent='--';e.style.color=''}
+  else{const d=ns-p0,a=Math.abs(d),fd=a<600?fMS(a):a<3600?Math.round(a/60)+'分':Math.floor(a/3600)+'時間'+f2(Math.round(a%3600/60))+'分';
+   e.innerHTML=a<60?'定刻':fd+'<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'}
+  nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
+  if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
+  else{$('nd1').textContent='';$('nd2').textContent=''}
+  showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
+  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>',nxt?'次 '+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
+ else{let lab,ts;
+  if(lastOn){const atEnd=!guard&&lines[lastOn.li].s1-lastOn.s<40&&lastOn.li<lines.length-1;
+   if(atEnd){tg=lines[lastOn.li+1].pts[0];lab='次の区間の入口';ts=tg.s}else{tg=lastOn;lab=guard?'戻り地点(休憩前の位置)':'戻り地点';ts=lastOn.s}}
+  else{tg=near0;lab='コースの最寄り点';ts=near0.s}
+  const dx=tg.x-pos.x,dy=tg.y-pos.y,dist=Math.hypot(dx,dy),b=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+  $('tgLab').textContent=lab;$('tgDist').textContent=dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1)+' km';
+  $('tgDir').textContent=dirs[Math.round(b/45)%8]+(heading==null?'(北が上)':'');$('arr').style.transform='rotate('+(b-(heading||0))+'deg)';$('tgPlan').textContent=fHM(guard?depart(ts):plan(ts));
+  fsBar('<span style="color:var(--late)">コース外</span> '+esc(lab)+' '+$('tgDist').textContent+' '+$('tgDir').textContent,'')}
+ draw(tg)}
+function fsBar(a,b){if(fs)$('fsb').innerHTML='<div>'+a+'</div>'+(b?'<div style="font-size:15px">'+b+'</div>':'')}
+
+/* ===== 地図 ===== */
+let follow=true,vc=null,lastTouch=0,hold=false,sel=null,fs=false;const PTR=new Map(); // hold=検索で動かした(現在地を押すまで戻さない) sel=検索で選んだ施設 fs=全画面
+const clampR=r=>Math.max(RMIN,Math.min(RMAX,r));
+function center(){if(follow&&pos)return pos;if(vc)return vc;if(BB)return{x:(BB.x0+BB.x1)/2,y:(BB.y0+BB.y1)/2};return pos}
+function fitAll(){if(!BB)return;const cv=$('cv'),w=cv.clientWidth||300,h=cv.clientHeight||220,m=Math.min(w,h);
+ R=clampR(Math.max((BB.x1-BB.x0)/2*m/w,(BB.y1-BB.y0)/2*m/h)*1.08+20);vc={x:(BB.x0+BB.x1)/2,y:(BB.y0+BB.y1)/2}}
+const tiles=new Map();let rq=0,raf=0;
+const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
+function tile(z,x,y){const k=(MST==='pale'?'pale':'std')+'/'+z+'/'+x+'/'+y;let i=tiles.get(k);if(!i){i=new Image();i.onload=()=>{if(!rq)rq=setTimeout(()=>{rq=0;render()},120)};i.src='https://cyberjapandata.gsi.go.jp/xyz/'+k+'.png';tiles.set(k,i);if(tiles.size>400)tiles.delete(tiles.keys().next().value)}return i}
+function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
+ const cs=getComputedStyle(document.documentElement),C=center();
+ if(!C){g.fillStyle=cs.getPropertyValue('--mut');g.font='15px sans-serif';g.fillText('コースを追加すると地図に表示されます',16,h/2);return}
+ const k=Math.min(w,h)/2/R,P=(x,y)=>[w/2+(x-C.x)*k,h/2-(y-C.y)*k],vx=w/2/k+40,vy=h/2/k+40;
+ const inV=(x,y)=>Math.abs(x-C.x)<vx&&Math.abs(y-C.y)<vy,segV=q=>!(Math.max(q.a.x,q.b.x)<C.x-vx||Math.min(q.a.x,q.b.x)>C.x+vx||Math.max(q.a.y,q.b.y)<C.y-vy||Math.min(q.a.y,q.b.y)>C.y+vy);
+ const la=43.22+C.y/KY,lo=141.78+C.x/KX,rad=Math.PI/180,z=Math.max(5,Math.min(18,Math.round(Math.log2(156543.034*Math.cos(la*rad)*k)))),n=2**z;
+ const tx=(lo+180)/360*n,ty=(1-Math.log(Math.tan(la*rad)+1/Math.cos(la*rad))/Math.PI)/2*n,ts=256*156543.034*Math.cos(la*rad)/n*k;
+ if(MST==='mono'){g.fillStyle=cs.getPropertyValue('--card').trim()||'#fff';g.fillRect(0,0,w,h)}
+ for(let x=Math.floor(tx-w/2/ts);x<=Math.floor(tx+w/2/ts);x++)for(let y=Math.floor(ty-h/2/ts);y<=Math.floor(ty+h/2/ts);y++){const i=tile(z,((x%n)+n)%n,y);if(i.complete&&i.naturalWidth)g.drawImage(i,w/2+(x-tx)*ts,h/2+(y-ty)*ts,ts+1,ts+1)}
+ if(MST==='mono'){g.globalCompositeOperation='saturation';g.fillStyle='#808080';g.fillRect(0,0,w,h);g.globalCompositeOperation='source-over'} // 白黒は地図の層だけ(線や記号はこのあと色で描く)
+ g.lineCap='round';g.lineJoin='round';
+ const path=f=>{g.beginPath();for(const q of segs){if(!f(q)||!segV(q))continue;const a=P(q.a.x,q.a.y),b=P(q.b.x,q.b.y);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}g.stroke()};
+ /* 線は区分ごとに基準色で塗る。通った区間(現在の位置より手前)は薄くする。⑤徒歩は太線 */
+ const ps=lastS==null?-1:lastS;
+ /* β0.16(B案): 通った区間は色のまま、細く・やや薄く(不透明度0.6) */
+ for(const done of [true,false]){g.globalAlpha=done?.6:1;
+  const run=q=>q.k!=='c'&&(q.b.s<=ps)===done;
+  g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=done?6:10;path(q=>run(q)&&q.cl!==5);g.lineWidth=done?8:13;path(q=>run(q)&&q.cl===5);
+  g.strokeStyle='#fff';g.lineWidth=done?4.5:8;path(q=>run(q)&&q.cl!==5);g.lineWidth=done?6.5:11;path(q=>run(q)&&q.cl===5);
+  for(const c of [1,2,3,4,5,0]){g.strokeStyle=LCOL[c];g.lineWidth=c===5?(done?4:7):(done?2.5:(ps<0?4:3));path(q=>run(q)&&(q.cl||0)===c)}}
+ g.globalAlpha=1;
+ /* これから走る1km: 太く白い縁取りで強調し、走る向きの「>」を並べる。交差・重なりでも進む線が分かる */
+ if(ps>=0&&!isRest()){const ah=q=>q.k!=='c'&&q.b.s>ps&&q.a.s<ps+AHEAD;
+  g.strokeStyle='rgba(0,0,0,.4)';g.lineWidth=16;path(ah);g.strokeStyle='#fff';g.lineWidth=13;path(ah);
+  for(const c of [1,2,3,4,5,0]){g.strokeStyle=LCOL[c];g.lineWidth=8;path(q=>ah(q)&&(q.cl||0)===c)}
+  g.lineWidth=2.5;g.strokeStyle='#fff';
+  for(let s1=Math.ceil((ps+40)/CHEV)*CHEV;s1<ps+AHEAD&&s1<T;s1+=CHEV){const a=ptAt(s1-6),b=ptAt(s1+6),m=ptAt(s1);if(!inV(m.x,m.y))continue;
+   const A=P(a.x,a.y),B=P(b.x,b.y),M=P(m.x,m.y),r=Math.atan2(B[1]-A[1],B[0]-A[0]);g.save();g.translate(M[0],M[1]);g.rotate(r);
+   g.beginPath();g.moveTo(-3,-4);g.lineTo(2,0);g.lineTo(-3,4);g.stroke();g.restore()}
+  /* 次の曲がり: 曲がる地点の前後35mをコースの形のまま太い矢印で描く */
+  const o=turns.find(x=>x.s>ps+2);
+  if(o&&o.s-ps<TURN_SHOW&&o.s-ps>30){ // 30m以内は現在地の矢印と重なるので出さない(右上の四角で案内)
+   const pts=[];for(let s1=Math.max(ps,o.s-35);s1<=o.s+35;s1+=3)pts.push(ptAt(s1));
+   if(pts.length>2&&pts.some(q=>inV(q.x,q.y))){const S=pts.map(q=>P(q.x,q.y)),L=S.length;
+    const line=()=>{g.beginPath();g.moveTo(S[0][0],S[0][1]);for(let i=1;i<L-2;i++)g.lineTo(S[i][0],S[i][1]);g.stroke()};
+    const ang=Math.atan2(S[L-1][1]-S[L-3][1],S[L-1][0]-S[L-3][0]),head=(w)=>{g.save();g.translate(S[L-1][0],S[L-1][1]);g.rotate(ang);g.beginPath();g.moveTo(w,0);g.lineTo(-w*1.1,-w);g.lineTo(-w*1.1,w);g.closePath();g.fill();g.restore()};
+    if(o.c==='u'){const a0=pts[0],a1=pts[Math.min(5,L-1)],A0=P(a0.x,a0.y),A1=P(a1.x,a1.y),M=P(ptAt(o.s).x,ptAt(o.s).y);  // Uターンは形がつぶれるのでアイコンで描く
+     g.save();g.translate(M[0],M[1]);g.rotate(Math.atan2(A1[0]-A0[0],-(A1[1]-A0[1])));g.scale(1.6,1.6);g.translate(-12,-14);
+     for(const[c,wd]of[['#111827',6],['#fff',3]]){g.strokeStyle=c;g.lineWidth=wd;for(const d of TI.u)g.stroke(new Path2D(d))}g.restore()}
+    else{g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=13;line();head(12);  // 白い矢印に黒い縁(現在地の紺の矢印と区別)
+     g.strokeStyle='#fff';g.fillStyle='#fff';g.lineWidth=7;line();head(8)}}}}
+ g.setLineDash([8,6]);g.strokeStyle='#fff';g.lineWidth=7;path(q=>q.k==='c'&&q.lv==='critical');g.lineWidth=5;path(q=>q.k==='c'&&q.lv!=='critical');
+ g.strokeStyle='#808080';g.lineWidth=5;path(q=>q.k==='c'&&q.lv==='critical');g.lineWidth=3;path(q=>q.k==='c'&&q.lv!=='critical');g.setLineDash([]); // 仮つなぎ(300m超は太く)
+ g.font='bold 12px sans-serif';g.lineWidth=3;const pr=R>3200?3:5,lbl=(t,c)=>{g.lineWidth=3;g.strokeStyle='#fff';g.strokeText(t[0],t[1],t[2]);g.fillStyle=c||'#111';g.fillText(t[0],t[1],t[2])};
+ g.globalAlpha=.5;for(const q of FAR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle=COL[q.t];g.beginPath();g.arc(p[0],p[1],3,0,7);g.fill()}g.globalAlpha=1; // コースから外れた橋・樋門
+ if(R<=800){g.font='11px sans-serif';for(const q of FAR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);lbl([q.n,p[0]+6,p[1]+4],'#6b7280')}g.font='bold 12px sans-serif'}
+ for(const q of WP){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y),nx=q===nxt;g.fillStyle=nx?'#0a8a3a':COL[q.t];g.strokeStyle='#fff';g.beginPath();g.arc(p[0],p[1],nx?8:pr,0,7);g.fill();g.lineWidth=2;g.stroke();
+  if(R<=800||nx)lbl([q.n,p[0]+9,p[1]+4])}
+ if(RSP&&inV(RSP.x,RSP.y)){const p=P(RSP.x,RSP.y);g.fillStyle='#1f6fd1';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(p[0],p[1],11,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText('休',p[0],p[1]+4);g.textAlign='left'}
+ for(const q of NOTE){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#facc15';g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(p[0],p[1]-8);g.lineTo(p[0]+8,p[1]);g.lineTo(p[0],p[1]+8);g.lineTo(p[0]-8,p[1]);g.closePath();g.fill();g.stroke();
+  if(R<=800)lbl([q.n,p[0]+11,p[1]+4])}
+ for(const q of OFF){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#111';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.rect(p[0]-7,p[1]-7,14,14);g.fill();g.stroke();lbl([q.n,p[0]+11,p[1]+4])}
+ if(dbg&&R<=1600){g.setLineDash([4,4]);g.lineWidth=1.5;for(const q of DBR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.strokeStyle=COL[q.t];g.beginPath();g.arc(p[0],p[1],q.r*k,0,7);g.stroke()}g.setLineDash([])} // 通過の判定範囲
+ if(dbg)for(const q of ISS){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle=q.level==='error'?'#c9372c':'#f08c00';g.strokeStyle='#fff';g.lineWidth=2;
+  g.beginPath();g.moveTo(p[0],p[1]-11);g.lineTo(p[0]+10,p[1]+7);g.lineTo(p[0]-10,p[1]+7);g.closePath();g.fill();g.stroke();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText('!',p[0],p[1]+5);g.textAlign='left'}
+ if(sel&&inV(sel.x,sel.y)){const p=P(sel.x,sel.y);g.strokeStyle='#fff';g.lineWidth=7;g.beginPath();g.arc(p[0],p[1],15,0,7);g.stroke();g.strokeStyle='#e11d48';g.lineWidth=4;g.stroke();if(sel.t==='pin'){g.fillStyle='#e11d48';g.beginPath();g.arc(p[0],p[1],4,0,7);g.fill()}lbl([sel.n,p[0]+18,p[1]+5])} // 検索で選んだ施設
+ if(bal&&dbg){const p=P(bal.x,bal.y);g.strokeStyle='#111';g.lineWidth=3;g.beginPath();g.arc(p[0],p[1]-2,15,0,7);g.stroke();placeBal(p,w,h)}else if(bal)closeBal();
+ if(tg){const t=P(tg.x,tg.y);g.strokeStyle='#7c3aed';g.lineWidth=4;g.beginPath();g.arc(t[0],t[1],11,0,7);g.stroke()}
+ if(pos){const p=P(pos.x,pos.y);g.save();g.translate(p[0],p[1]);g.rotate((heading||0)*Math.PI/180);g.fillStyle=ME_COL;g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(0,-15);g.lineTo(11,12);g.lineTo(0,7);g.lineTo(-11,12);g.closePath();g.fill();g.stroke();g.restore()}
+ g.font='11px sans-serif';g.lineWidth=3;const s1='幅 約'+fm(R*2*(w/Math.min(w,h)))+'・北が上',s2='出典:国土地理院';const by=fs?Math.min(h-8,document.querySelector('.btns').getBoundingClientRect().top-10):h-8; // 全画面ではボタンの上に出典を出す
+ g.strokeStyle='#fff';g.fillStyle='#222';g.strokeText(s1,8,by);g.fillText(s1,8,by);g.textAlign='right';g.strokeText(s2,w-8,by);g.fillText(s2,w-8,by);g.textAlign='left'}
+/* 指で動かす(1本指)・つまんで拡大縮小(2本指)・マウスホイール */
+(()=>{const cv=$('cv');let moved=0,lpT=null,t0=0,multi=false;
+ const kk=()=>Math.min(cv.clientWidth,cv.clientHeight)/2/R;
+ const toW=e=>{const C=center(),r=cv.getBoundingClientRect(),k=kk();return{x:C.x+(e.clientX-r.left-r.width/2)/k,y:C.y-(e.clientY-r.top-r.height/2)/k}};
+ const cancelLP=()=>{clearTimeout(lpT);lpT=null};
+ /* タップ: 橋・樋門の点の近く(指で22px以内)なら、その施設を選ぶ */
+ const tap=e=>{if(!center())return;const w=toW(e),k=kk();
+  if(dbg){let bi=null,bdi=22/k;for(const i of ISS){const d=Math.hypot(i.x-w.x,i.y-w.y);if(d<bdi){bdi=d;bi=i}}if(bi){showIssue(bi);return}} // デバッグ中は「!」の印を優先
+  if(bal){closeBal();render()} // 何もない所をタップすると吹き出しを閉じる
+  let b=null,bd=22/k;for(const o of ALLP){const d=Math.hypot(o.x-w.x,o.y-w.y);if(d<bd){bd=d;b=o}}if(b)pick(b,false)};
+ /* 長押し(0.6秒): 何もない所でも、その地点を目的地として選ぶ */
+ const longPress=e=>{const w=toW(e);try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}
+  pick({n:'地図で選んだ地点',t:'pin',x:w.x,y:w.y,la:+(w.y/KY+43.22).toFixed(6),lo:+(w.x/KX+141.78).toFixed(6)},false)};
+ cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}PTR.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;
+  if(PTR.size===1){multi=false;t0=Date.now();const ev={clientX:e.clientX,clientY:e.clientY};cancelLP();lpT=setTimeout(()=>{lpT=null;if(PTR.size===1&&moved<8&&!multi){t0=0;longPress(ev)}},600)}else{multi=true;cancelLP()}});
+ cv.addEventListener('pointermove',e=>{const o=PTR.get(e.pointerId);if(!o)return;const C=center();if(!C)return;const nw={x:e.clientX,y:e.clientY};
+  if(PTR.size===1){if(multi){PTR.set(e.pointerId,nw);return} // 2本指のあと残った指では地図を動かさない
+   const dx=nw.x-o.x,dy=nw.y-o.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved<4)return;if(moved>=8)cancelLP();const k=kk();vc={x:C.x-dx/k,y:C.y+dy/k};follow=false}
+  else{const[a,b]=[...PTR.entries()].filter(([id])=>true).slice(0,2),oa=a[1],ob=b[1],na=a[0]===e.pointerId?nw:oa,nb=b[0]===e.pointerId?nw:ob;
+   const d0=Math.hypot(oa.x-ob.x,oa.y-ob.y),d1=Math.hypot(na.x-nb.x,na.y-nb.y),k=kk(),mx=((na.x+nb.x)-(oa.x+ob.x))/2,my=((na.y+nb.y)-(oa.y+ob.y))/2;
+   if(follow&&pos){if(d0>10&&d1>10)R=clampR(R*d0/d1)} // 追従中は縮尺だけ変えて追従を続ける
+   else{vc={x:C.x-mx/k,y:C.y+my/k};if(d0>10&&d1>10)R=clampR(R*d0/d1);follow=false}}
+  PTR.set(e.pointerId,nw);lastTouch=Date.now();redraw()});
+ const up=e=>{const single=PTR.size===1&&!multi;PTR.delete(e.pointerId);lastTouch=Date.now();cancelLP();
+  if(e.type==='pointerup'&&single&&moved<4&&t0&&Date.now()-t0<600)tap(e)};
+ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('wheel',e=>{e.preventDefault();const C=center();if(!C)return;if(!(follow&&pos)){vc={...C};follow=false}R=clampR(R*(e.deltaY>0?1.25:0.8));lastTouch=Date.now();redraw()},{passive:false})})();
+$('zo').onclick=()=>{R=clampR(R*2);render()};$('zi').onclick=()=>{R=clampR(R/2);render()};
+$('all').onclick=()=>{fitAll();follow=false;lastTouch=Date.now();render()};
+$('me').onclick=()=>{follow=true;vc=null;hold=false;render()};
+/* ===== 施設の検索・ナビ・全画面 ===== */
+const nrm=t=>String(t).normalize('NFKC').replace(/\s/g,'').toLowerCase(); // 全角/半角・空白の違いを無視
+$('srch').onclick=()=>{const v=$('sp').classList.contains('hide');vis('sp',v);$('srch').classList.toggle('on',v);if(v)setTimeout(()=>$('sq').focus(),50)};
+$('sq').oninput=()=>{const q=nrm($('sq').value),box=$('sr');box.innerHTML='';if(!q)return;const seen=new Set();
+ let L=W.filter(w=>{const k=w[0]+'|'+w[1]+'|'+w[2];if(seen.has(k)||!nrm(w[0]).includes(q))return false;seen.add(k);return true}).map(w=>({n:w[0],la:w[1],lo:w[2],x:X(w[2]),y:Y(w[1]),t:typeOf(w[0])}));
+ if(pos)L.forEach(o=>o.d=Math.hypot(o.x-pos.x,o.y-pos.y)),L.sort((a,b)=>a.d-b.d);
+ if(!L.length){box.innerHTML='<div class="lab">見つかりませんでした</div>';return}
+ for(const o of L.slice(0,50)){const d=document.createElement('div');d.className='sr';const a=document.createElement('span'),dot=document.createElement('i'),b=document.createElement('span');
+  dot.className='dt';dot.style.background=COL[o.t];a.append(dot,o.n);b.className='lab';b.textContent=TYN[o.t]+(o.d!=null?'・'+fm(o.d):'');d.append(a,b);d.onclick=()=>pick(o);box.appendChild(d)}};
+/* 「!」の印の吹き出し(1行目=種類、その下=説明。幅は地図の70%まで、説明は4行まで) */
+let bal=null;
+function showIssue(i){bal=i;const b=$('bal');b.querySelector('b').textContent=(i.level==='error'?'✖ ':'⚠ ')+(i.kind||'指摘');b.querySelector('div').textContent=i.message||'';b.classList.toggle('err',i.level==='error');b.classList.remove('hide');render()}
+function closeBal(){bal=null;$('bal').classList.add('hide')}
+function placeBal(p,w,h){const b=$('bal'),r=$('cv').getBoundingClientRect();if(p[0]<0||p[0]>w||p[1]<0||p[1]>h){b.style.visibility='hidden';return}
+ b.style.visibility='';b.style.maxWidth=Math.round(w*.7)+'px';const bw=b.offsetWidth,bh=b.offsetHeight;
+ let x=r.left+p[0]-bw/2;x=Math.max(r.left+6,Math.min(r.right-6-bw,x));let y=r.top+p[1]-bh-20;if(y<r.top+6)y=r.top+p[1]+18;
+ b.style.left=Math.round(x)+'px';b.style.top=Math.round(y)+'px'}
+$('bal').onclick=()=>{closeBal();render()};addEventListener('scroll',()=>{if(bal)redraw()},{passive:true});
+function pick(o,move=true){const C=center();sel=o;follow=false;hold=true;vc=move?{x:o.x,y:o.y}:(C?{x:C.x,y:C.y}:{x:o.x,y:o.y});if(move)R=Math.min(R,400);$('ssN').textContent=o.n;$('ssD').textContent=(o.t==='pin'?'':TYN[o.t]+'・')+(pos?'ここから約'+fm(Math.hypot(o.x-pos.x,o.y-pos.y)):'');vis('ss',1);render()}
+$('ssX').onclick=()=>{sel=null;hold=false;lastTouch=Date.now();vis('ss',0);render()};
+/* Googleマップのルート案内(車)を開く。渡すのは目的地の座標だけ */
+$('nav').onclick=()=>{if(!sel)return;window.open('https://www.google.com/maps/dir/?api=1&destination='+sel.la+','+sel.lo+'&travelmode=driving','_blank','noopener');if(fs)setFs(false)}; // 全画面は閉じて戻る
+/* ===== お問い合わせ(メール) ===== 件名にバージョン、本文に端末の種類を入れる。コース名や位置は入れない(社外秘) */
+const mailAddr=()=>MAIL.join('@');
+function devInfo(){const u=navigator.userAgent;let os=/iPhone|iPad|iPod/.test(u)?(/iPad/.test(u)?'iPad':'iPhone')+' iOS '+((/OS (\d+)_(\d+)/.exec(u)||[]).slice(1).join('.')||'?'):/Android/.test(u)?'Android '+((/Android ([\d.]+)/.exec(u)||[])[1]||'?'):/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'その他';
+ const br=/CriOS|Chrome/.test(u)&&!/Edg/.test(u)?'Chrome':/Edg/.test(u)?'Edge':/FxiOS|Firefox/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'その他';
+ const sa=(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'ホーム画面のアプリ':'ブラウザ';return os+' / '+br+' / '+sa}
+$('mail').onclick=e=>{e.preventDefault();location.href='mailto:'+mailAddr()+'?subject='+encodeURIComponent('かわぱと！ '+VER.split(' ')[0]+' について')+'&body='+encodeURIComponent('\n\n\n----(ここから下は消さないでください)----\nバージョン: '+VER+'\n端末: '+devInfo())};
+(()=>{const a=document.createElement('a');a.href='#';a.textContent=mailAddr();a.onclick=$('mail').onclick;a.style.color='inherit';$('tmail').appendChild(a)})();
+function setFs(v){fs=v;document.body.classList.toggle('mapfull',fs);$('fs').classList.toggle('on',fs);vis('fsb',fs);if(fs)render();else fitMap()}
+$('fs').onclick=()=>setFs(!fs);
+/* 地図の高さ: 上の情報カードとボタン列まで1画面に収まる最大の高さにする(最低240px) */
+let fitW=0;
+function fitMap(){if(fs)return;const cv=$('cv'),lc=$('listCard'),sb=parseFloat(getComputedStyle(document.documentElement).paddingBottom)||0;
+ let top=cv.getBoundingClientRect().top+scrollY;if(!lc.classList.contains('hide'))top-=lc.offsetHeight+10; // コース一覧を閉じた状態で計算
+ const h=Math.floor(innerHeight-top-10-document.querySelector('.btns').offsetHeight-12-sb);cv.style.height=Math.max(240,h)+'px';fitW=innerWidth;render()}
+addEventListener('resize',()=>{if(innerWidth!==fitW)fitMap()}); // 縦横の切り替え時だけ(スクロールでのアドレスバーの伸び縮みでは変えない)
+addEventListener('orientationchange',()=>setTimeout(fitMap,300));addEventListener('load',fitMap);
+
+/* ===== コースの保存・読み込み ===== */
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),MST=LS.get('cn_map')||'std'; // MST=地図の見た目 std標準/pale淡色/mono白黒
+/* ===== 実際の走行の記録(日付つきで端末に保存。日付が変わったら消す) ===== */
+const dkey=()=>{const d=new Date();return d.getFullYear()+'-'+f2(d.getMonth()+1)+'-'+f2(d.getDate())};
+let day=dkey(),svS=null;
+function saveProg(force){if(sim||lastS==null)return;if(!force&&svS!=null&&Math.abs(lastS-svS)<20)return;svS=lastS;LS.set('cn_prog',{d:dkey(),id:idx.cur,s:lastS,a:asked})}
+function loadProg(){const p=LS.get('cn_prog');if(!p)return;if(p.d!==dkey()){LS.del('cn_prog');return}
+ if(p.id===idx.cur&&segs.length&&p.s!=null){lastS=p.s;lastOn=ptAt(p.s);asked=!!p.a;svS=p.s}}
+function resetReal(){LS.del('cn_prog');LS.del('cn_rest');svS=null;const z={pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:false};
+ resting=false;RST=null;$('rest').classList.toggle('on',!!(sim&&sim.paused));showRB(false);if(sim)sim.save=z;else restore(z)}
+function dayCheck(){if(day===dkey())return;day=dkey();resetReal();render()} // アプリを開いたとき・GPSを始めたときに確かめる
+const saveIdx=()=>LS.set('cn_idx',idx),curC=()=>idx.list.find(c=>c.id===idx.cur),today=()=>{const d=new Date();return(d.getMonth()+1)+'/'+d.getDate()};
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+/* ファイル名からコース名: course_A_summer → A夏 */
+function autoName(src){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src);return m?m[1].toUpperCase()+(m[2].toLowerCase()==='summer'?'夏':'冬'):src}
+function defCfg(src){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src||''),d=m&&DEFS[m[1].toUpperCase()],win=m&&m[2].toLowerCase()==='winter';
+ return{st:d?d.st:'09:00',en:d?(win&&d.enW?d.enW:d.en):'',lu:String(LUNCH),rest:d?d.rest[0]+'#'+d.rest[1]:''}}
+/* 変換ツール(kawapato-conv)の GeoJSON → 端末に保存する形 */
+function convGeo(gj){const out=[];
+ for(const f of (gj&&gj.features)||[]){const g=f.geometry,p=f.properties||{};if(!g||g.type!=='LineString'||!g.coordinates||g.coordinates.length<2)continue;
+  const k=p.kind==='connector'?'c':'l';if(k==='l'&&!(+p.speed_kmh>0))throw new Error('速度(speed_kmh)が入っていない古い形式です。変換ツールで出し直してください');
+  out.push({k,cl:k==='l'?+p.class||null:null,sp:k==='l'?+p.speed_kmh:null,lv:p.level||null,n:p.name||'',c:g.coordinates.flatMap(q=>[+(+q[1]).toFixed(6),+(+q[0]).toFixed(6)])})}
+ if(!out.some(o=>o.k==='l'))throw new Error('線が入っていません');
+ const M=gj.meta||{},iss=(gj.issues||[]).filter(i=>i.level!=='info').map(i=>{const m=/(-?[\d.]+)\s*,\s*(-?[\d.]+)/.exec(i.location||'');return{level:i.level,kind:i.kind,message:i.message,lat:m?+m[1]:null,lon:m?+m[2]:null}});
+ return{v:2,lines:out,meta:{label:M.label,total_km:M.total_km,total_hours:M.total_hours,km_by_class:M.km_by_class,counts:M.counts,end_gap_m:M.end_gap_m},issues:iss}}
+function lenOf(D){let s=0,pv=null;for(const o of D.lines)for(let i=0;i<o.c.length;i+=2){const x=X(o.c[i+1]),y=Y(o.c[i]);if(pv)s+=Math.hypot(x-pv[0],y-pv[1]);pv=[x,y]}return s}
+function parseGpx(txt){const d=new DOMParser().parseFromString(txt,'application/xml');if(d.querySelector('parsererror'))return[];
+ const q=d.getElementsByTagName('wpt').length?'wpt':'rtept',out=[];
+ for(const e of d.getElementsByTagName(q)){const la=parseFloat(e.getAttribute('lat')),lo=parseFloat(e.getAttribute('lon')),ne=e.getElementsByTagName('name')[0];if(isFinite(la)&&isFinite(lo))out.push([(ne&&ne.textContent.trim())||'(名称なし)',la,lo])}
+ return out}
+const toPts=a=>a.map(w=>({n:w[0],x:X(w[2]),y:Y(w[1])}));
+function needZip(){if(window.JSZip)return Promise.resolve();return new Promise((ok,ng)=>{const s=document.createElement('script');s.src=JSZIP_URL;s.onload=ok;s.onerror=()=>ng(new Error('ZIPを開く部品を読み込めませんでした(電波の良い所でもう一度)'));document.head.appendChild(s)})}
+/* 選んだファイル(ZIP または GeoJSON)を読む。ZIPはパスの最後のファイル名だけを見る */
+async function readPick(f){const out={courses:[],gates:null,offs:null};
+ if(/\.zip$/i.test(f.name)||/zip/.test(f.type)){await needZip();const z=await JSZip.loadAsync(f),es=[];z.forEach((p,e)=>{if(!e.dir)es.push([p,e])});
+  for(const[p,e]of es){const parts=p.split('/'),nm=parts.pop();if(parts.includes('__MACOSX')||nm.startsWith('.'))continue;const lc=nm.toLowerCase();
+   if(/^course_.*\.geojson$/.test(lc))out.courses.push({src:nm.replace(/\.geojson$/i,''),txt:await e.async('string')});
+   else if(lc==='bridges_gates.gpx')out.gates=parseGpx(await e.async('string'));
+   else if(lc==='offices.gpx')out.offs=parseGpx(await e.async('string'))}
+  if(!out.courses.length)throw new Error('ZIPの中にコース(course_*.geojson)が見つかりませんでした')}
+ else out.courses.push({src:f.name.replace(/\.[^.]*$/,''),txt:await f.text()});
+ return out}
+function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
+ if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src);return true}
+function head(){const c=curC();$('cbtn').textContent=c?'▼ '+c.name+'('+c.km+' km)':'▼ コースを追加してください'}
+function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
+function showList(v){$('listCard').classList.toggle('hide',!v);if(v)renderList()}
+function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
+ if(!D||D.v!==2){$('msg').textContent=D?'「'+c.name+'」は古い形式です。変換ツールのZIPで読み直してください':'このコースのデータが見つかりません。読み直してください';return false}
+ if(resting&&RST&&RST.id!==id)clearRest();
+ idx.cur=id;saveIdx();if(!c.cfg||Array.isArray(c.cfg)){c.cfg=defCfg(c.src);saveIdx()}
+ $('c_st').value=c.cfg.st||'';$('c_en').value=c.cfg.en||'';$('c_lu').value=c.cfg.lu||'';
+ setCourse(D);vc=null;if(!pos)fitAll();head();showList(false);render();return true}
+ids.forEach(k=>$(k).onchange=()=>{const c=curC();if(c){c.cfg={st:$('c_st').value,en:$('c_en').value,lu:$('c_lu').value,rest:$('c_rp').value};saveIdx()}updPlan();render()});
+$('cbtn').onclick=()=>showList($('listCard').classList.contains('hide'));
+$('cadd').onclick=()=>{fmode={t:'add'};$('fl').value='';$('fl').click()};
+$('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id,c=idx.list.find(x=>x.id===id);if(!c)return;
+ if(b.dataset.a==='use')selectCourse(id);
+ else if(b.dataset.a==='ren'){const n=prompt('コースの名前',c.name);if(n&&n.trim()){c.name=n.trim();saveIdx();head();renderList()}}
+ else if(b.dataset.a==='rel'){fmode={t:'rel',id};$('fl').value='';$('fl').click()}
+ else if(b.dataset.a==='del'&&confirm('「'+c.name+'」を削除しますか?(端末の中のコースデータが消えます)')){LS.del('cn_c_'+id);idx.list=idx.list.filter(x=>x.id!==id);
+  if(idx.cur===id){if(resting)clearRest();idx.cur=null;saveIdx();if(!idx.list.some(x=>x.v===2&&selectCourse(x.id))){setCourse(null);head()}}else saveIdx();showList(true);head()}};
+$('fl').onchange=async e=>{const f=e.target.files[0];if(!f||!fmode)return;const m=fmode;$('lmsg').textContent='読み込み中…';
+ try{const P=await readPick(f),bad=[],C=[];let extra='';
+  for(const o of P.courses){try{C.push({src:o.src,name:autoName(o.src),D:convGeo(JSON.parse(o.txt))})}catch(x){bad.push(o.src+':'+(x.message||'読めません'))}}
+  if(P.gates&&P.gates.length&&LS.set('cn_gates',P.gates)){W=P.gates;extra+='・橋樋門'+P.gates.length+'件'}
+  if(P.offs&&P.offs.length&&LS.set('cn_offs',P.offs)){OFF=toPts(P.offs);extra+='・事務所'+P.offs.length+'件'}
+  if(!C.length)throw new Error(bad.join(' / ')||'読み込めるコースがありませんでした');
+  let done=[],upd=false;
+  if(m.t==='rel'){const c=idx.list.find(x=>x.id===m.id);if(!c)return;const o=C.length===1?C[0]:C.find(x=>x.src===c.src||x.name===c.name);
+   if(!o)throw new Error('ZIPの中に「'+c.name+'」に合うファイルが見つかりませんでした');
+   if(!saveC(c,o))throw new Error('この端末では保存できませんでした');done.push(c);upd=c.id===idx.cur}
+  else{const dup=C.filter(o=>idx.list.some(c=>c.name===o.name));
+   const ow=!dup.length||confirm('次のコースはすでにあります。上書きしますか?\n'+dup.map(o=>o.name).join('、')+'\n(キャンセルすると、すでにあるコースはそのまま残し、新しいコースだけ追加します)');
+   for(const o of C){let c=idx.list.find(x=>x.name===o.name),isNew=!c;if(c&&!ow)continue;if(isNew){c={id:newId(),name:o.name,cfg:null};idx.list.push(c)}
+    if(!saveC(c,o)){if(isNew)idx.list=idx.list.filter(x=>x!==c);bad.push(o.name+':この端末では保存できませんでした');continue}
+    done.push(c);if(c.id===idx.cur)upd=true}}
+  saveIdx();const cur=curC();
+  if(upd||!cur||cur.v!==2){if(!(upd&&selectCourse(idx.cur))&&done.length)selectCourse(done[0].id)}else buildPts();
+  $('msg').textContent=(done.length?done.map(c=>c.name).join('、')+' を読み込みました'+extra:'')+(bad.length?'(読めなかったもの: '+bad.join(' / ')+')':'');
+  $('lmsg').textContent='';renderList();render()}
+ catch(x){$('lmsg').textContent='読み込めませんでした: '+(x&&x.message?x.message:'ZIP または GeoJSON を選んでください')}};
+(()=>{const old=LS.get('cn_course');if(old&&old.length&&!idx.list.length){const id=newId();if(LS.set('cn_c_'+id,old)){idx.list.push({id,name:'コース1',date:today(),km:0,cfg:null});saveIdx();LS.del('cn_course')}}})();
+
+/* ===== デバッグ表示 ===== */
+const CN=['','①','②','③','④','⑤'];
+function dbgInfo(){$('dbgI').classList.toggle('hide',!dbg);if(!dbg)return;if(!segs.length){$('dbgI').textContent='コースが選ばれていません';return}
+ const km=[0,0,0,0,0,0];let con=0,gap=0;for(const q of segs){const d=Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y);if(q.k==='c')con+=d;else{if(q.k==='g')gap+=d;km[q.cl||0]+=d}}
+ const t=[];const f1=m=>(m/1000).toFixed(1);
+ t.push('走行 '+f1(T)+' km('+[1,2,3,4,5].map(i=>CN[i]+f1(km[i])).join(' ')+(con?' 仮つなぎ'+f1(con):'')+')');
+ t.push('うち線と線の空き '+f1(gap)+' km');t.push('速度どおりの時間 '+fH(TB));
+ if(PL){t.push('勤務 '+fHM(PL.st)+'〜'+fHM(PL.en)+(PL.rs!=null?' − 昼休み'+PL.lu/60+'分':'')+' ＝ 使える時間 '+fH(PL.use));
+  const p=Math.round(Math.abs(1-PL.k)*100);t.push('倍率 k ＝ '+PL.k.toFixed(2)+'(速度どおりより '+p+'% '+(PL.k<1?'速く走る必要あり':'ゆっくりでよい')+')')}
+ else t.push('定刻: 時刻の設定が足りないため計算していません');
+ t.push(RSP?'昼休み地点: '+$('c_rp').selectedOptions[0].textContent+'  定刻 '+fHM(PL.st+tbAt(PL.rs)*PL.k)+'着 / '+fHM(depart(PL.rs))+'発':'昼休み地点: なし');
+ if(META&&META.total_km)t.push('変換ツールの集計: '+(+META.total_km).toFixed(1)+' km・'+fH(META.total_hours*3600)+'(空きを含まない)');
+ t.push('変換ツールの指摘: '+ISS.length+'件(地図に「!」で表示)');
+ t.push('通過の判定範囲: 樋門 '+REST_R+'m・橋 '+REST_R*BR_MUL+'m・大橋 '+REST_R*BIG_MUL+'m(次のポイントは '+WP_R+'/'+WP_R*BR_MUL+'/'+WP_R*BIG_MUL+'m、地図に点線の円)');
+ $('dbgI').textContent=t.join('\n')}
+$('mapst').value=MST;$('mapst').onchange=()=>{MST=$('mapst').value;LS.set('cn_map',MST);render()};
+$('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();render()};
+
+/* ===== 起動 ===== */
+head();if(!(idx.cur&&selectCourse(idx.cur))){if(!idx.list.some(x=>x.v===2&&selectCourse(x.id)))showList(true)}
+(()=>{const r=LS.get('cn_rest'),rd=r&&r.t0?new Date(r.t0):null,rk=rd?rd.getFullYear()+'-'+f2(rd.getMonth()+1)+'-'+f2(rd.getDate()):'';loadProg();
+ if(r&&rk===dkey()&&r.id===idx.cur&&segs.length){RST=r;resting=true;if(r.s!=null){lastS=r.s;lastOn=ptAt(r.s)}$('rest').classList.add('on')}else if(r)LS.del('cn_rest')})();
+
+const TV='2026-12-03'; // 規約の版。変えると全員に再同意の画面が出る
+function showTerms(ro){$('terms').classList.remove('hide');$('tok').classList.toggle('hide',!!ro);$('tclose').classList.toggle('hide',!ro);$('tx').scrollTop=0}
+$('tok').onclick=()=>{LS.set('cn_terms',TV);$('terms').classList.add('hide')};
+$('tclose').onclick=()=>$('terms').classList.add('hide');
+$('tlink').onclick=e=>{e.preventDefault();showTerms(true)};
+if(LS.get('cn_terms')!==TV)showTerms(false);
+(()=>{const s=$('splash');let d=0;const out=()=>{if(d)return;d=1;s.classList.add('out');setTimeout(()=>s.remove(),500)};s.onclick=out;setTimeout(out,2000)})();
+let wid=null,simT=null,wl=null;
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;dayCheck();if(wid!=null||simT)lock()});
+function stop(){if(wid!=null)navigator.geolocation.clearWatch(wid);wid=null;if(simT)clearInterval(simT);simT=null;$('go').classList.remove('on');$('sim').classList.remove('on');try{wl&&wl.release()}catch(e){}
+ if(sim){restore(sim.save);sim=null;$('rest').classList.toggle('on',resting);$('msg').textContent='試走を終わりました';render()}} // 試走をやめたら、試走前の実際の走行の状態に戻す
+/* 実際の走行の状態をまとめて退避・復元(試走は別の進み具合で動かす) */
+function snap(){return{pos,heading,ref,lastS,lastOn,on,near0,guard,asked}}
+function restore(o){({pos,heading,ref,lastS,lastOn,on,near0,guard,asked}=o)}
+function simPause(v){sim.paused=v;$('rest').classList.toggle('on',v);$('msg').textContent=v?'試走：一時停止中(⏸ でつづきから再生)':'試走中(コースの再生。実際の走行の記録には影響しません)';render()}
+function startView(){follow=true;vc=null;if(R>3200)R=400}
+$('go').onclick=()=>{if(wid!=null){stop();return}stop();dayCheck();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+ if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
+ $('msg').textContent='GPSの電波を待っています…';lock();$('go').classList.add('on');startView();
+ wid=navigator.geolocation.watchPosition(p=>{$('msg').textContent='精度 約'+Math.round(p.coords.accuracy)+' m';setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
+  e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};
+/* 試走=コースの再生。毎回事務所(コースの始め)から。実際の走行の進み具合・通った区間・休憩の状態には触らない */
+$('sim').onclick=()=>{if(sim){stop();return}stop();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+ sim={i:0,paused:false,save:snap()};restore({pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:true});
+ showRB(false);$('rest').classList.remove('on');lock();$('sim').classList.add('on');startView();
+ const put=()=>{const n=flat.length-1,a=flat[Math.min(sim.i,n)],b=flat[Math.min(sim.i+1,n)];setPos(a.x,a.y,a===b?heading:(Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI+360)%360)};
+ put();simPause(false);
+ simT=setInterval(()=>{if(!sim||sim.paused)return;sim.i+=5;if(sim.i>=flat.length-1){sim.i=flat.length-1;put();simPause(true);$('msg').textContent='試走：コースの終わり(事務所)に着きました';return}put()},800)};
+
+/* 橋・樋門と事務所: ZIPで読み込んだもの(端末に保存)を優先し、なければ data/ から読む。
+   現場メモ data/notes.gpx は地図に表示するだけ。ファイルが無い・空・壊れている場合はスキップ */
+async function fetchGpx(url){try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)return[];return parseGpx(await r.text())}catch(e){return[]}}
+(async()=>{const s=LS.get('cn_gates');if(s&&s.length)W=s;else{W=await fetchGpx('data/bridges_gates.gpx');if(!W.length)$('msg').textContent='橋・樋門データ(data/bridges_gates.gpx)を読み込めませんでした'}buildPts();render()})();
+(async()=>{const s=LS.get('cn_offs');OFF=toPts(s&&s.length?s:await fetchGpx('data/offices.gpx'));render()})();
+fetchGpx('data/notes.gpx').then(a=>{NOTE=toPts(a);render()});
+setInterval(render,1000);fitMap();
