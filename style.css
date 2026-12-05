@@ -108,3 +108,15 @@ body.mapfull #ss{bottom:calc(192px + env(safe-area-inset-bottom,0px))}
    (#mapw #ss / #mapw #rb の指定のほうが強く、全画面でも地図の下に隠れていた) */
 body.mapfull #mapw #ss{position:fixed;left:8px;right:8px;bottom:calc(192px + env(safe-area-inset-bottom,0px));z-index:61}
 body.mapfull #mapw #rb{position:fixed;left:8px;right:8px;top:calc(84px + env(safe-area-inset-top,0px));z-index:61}
+/* β0.18: 日報 */
+#mapw #stq{position:absolute;left:8px;right:8px;top:8px;z-index:7;border:2px solid var(--late);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#mapw #stq.hide{display:none}
+body.mapfull #mapw #stq{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));z-index:62}
+#stqW{background:var(--late);border-color:var(--late);color:#fff}#stqR{background:var(--ok);border-color:var(--ok);color:#fff}
+#stq .cb button{padding:14px 12px;font-size:18px}
+.nps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 10px}.nps>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px}.nps b{font-size:20px}
+.npr{display:flex;align-items:center;gap:8px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}
+.npt{width:3.2em;flex:none;font-weight:700}.npp{flex:1;min-width:0;overflow-wrap:anywhere}.npd{flex:none;text-align:right;font-size:14px;color:var(--mut);line-height:1.35}
+.npb{flex:none;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px;color:#fff}.npb.move{background:var(--early)}.npb.wait{background:var(--late)}.npb.rest{background:var(--ok)}
+.npe{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px}
+.npe .cb button{flex:1}

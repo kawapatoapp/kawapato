@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.17 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.18 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -148,7 +148,8 @@ let resting=false,RST=null,rbT=null,sim=null; // sim=試走中の状態 {i,pause
 const isRest=()=>resting&&!sim; // 試走中は休憩の表示をしない(試走は実際の走行と別)
 function showRB(v){$('rb').classList.toggle('hide',!v);if(v){$('rbN2').textContent=RSP?RSP.n+' 付近':'';clearTimeout(rbT);rbT=setTimeout(()=>showRB(false),180000)}}
 function startRest(){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
- RST={id:idx.cur,s:lastS,t0:Date.now()};LS.set('cn_rest',RST);resting=true;showRB(false);$('rest').classList.add('on');render()}
+ RST={id:idx.cur,s:lastS,t0:Date.now()};LS.set('cn_rest',RST);if(typeof npRest==='function')npRest(); // 日報に休憩として記録
+ resting=true;showRB(false);$('rest').classList.add('on');render()}
 function endRest(){resting=false;LS.del('cn_rest');if(RST&&RST.s!=null){lastS=RST.s;lastOn=ptAt(RST.s);guard=true;on=false}RST=null;$('rest').classList.remove('on');saveProg(true);render()}
 function clearRest(){resting=false;RST=null;LS.del('cn_rest');$('rest').classList.remove('on')}
 $('rest').onclick=()=>{if(sim){simPause(!sim.paused);return}resting?endRest():startRest()}; // 試走中は再生の一時停止・再開
@@ -456,7 +457,8 @@ function startView(){follow=true;vc=null;if(R>3200)R=400}
 $('go').onclick=()=>{if(wid!=null){stop();return}stop();dayCheck();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  if(!navigator.geolocation){$('msg').textContent='この端末ではGPSを使えません';return}
  $('msg').textContent='GPSの電波を待っています…';lock();$('go').classList.add('on');startView();
- wid=navigator.geolocation.watchPosition(p=>{$('msg').textContent='精度 約'+Math.round(p.coords.accuracy)+' m';setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
+ wid=navigator.geolocation.watchPosition(p=>{$('msg').textContent='精度 約'+Math.round(p.coords.accuracy)+' m';if(typeof npFeed==='function')npFeed(p.coords.latitude,p.coords.longitude,p.coords.accuracy,Date.now()); // 日報の記録(nippo.js)
+  setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
   e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};
 /* 試走=コースの再生。毎回事務所(コースの始め)から。実際の走行の進み具合・通った区間・休憩の状態には触らない */
 $('sim').onclick=()=>{if(sim){stop();return}stop();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
