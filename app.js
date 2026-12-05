@@ -1,15 +1,19 @@
 const $=id=>document.getElementById(id);
-const VER='β0.18 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.19 (12/6)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 /* ===== コースごとの初期値(勤務時間・いつもの昼休み地点) =====
+   開始＝公式の始業8:30＋朝の車両整備30分＝9:00(事務所発)。終了＝公式の終業の45分前(夕方の車両整備30分＋実際は15分早く着く)。
+   公式の終業: 夏A17:00 B17:15 C17:15 D16:30/冬A14:45 B15:15 C15:00 D13:30/目的別は夏冬とも15:15
    昼休み地点は [橋・樋門の名前, 何回目の通過]。通過は①②⑤(巡視・徒歩)の線で通った回だけ数える(③④の移動では数えない)。
-   冬の昼休み地点は未定のため、夏と同じ地点を仮に入れている。Bの終了時刻は未定(空欄) */
-const DEFS={A:{st:'09:00',en:'16:15',rest:['東10丁目橋(市)',2]},
- B:{st:'09:00',en:'',rest:['開勇橋(道)',2]},
- C:{st:'09:00',en:'16:30',rest:['2枚橋(道)',2]},
- D:{st:'09:00',en:'16:00',enW:'13:00',rest:['月形大橋(道)',1]}};
+   冬の昼休み地点は未定のため、夏と同じ地点を仮に入れている */
+const DEFS={A:{st:'09:00',en:'16:15',enW:'14:00',rest:['東10丁目橋(市)',2]},
+ B:{st:'09:00',en:'16:30',enW:'14:30',rest:['開勇橋(道)',2]},
+ C:{st:'09:00',en:'16:30',enW:'14:15',rest:['2枚橋(道)',2]},
+ D:{st:'09:00',en:'15:45',enW:'12:45',rest:['月形大橋(道)',1]}};
+const MOKU={st:'09:00',en:'14:30'}; // 目的別巡視(目的1〜4)。昼休み地点は未定
+const CFG_V=2; // 初期値の版。数字を上げると、更新後に一度だけ全コースの時刻の設定を初期値に置き換える
 const LUNCH=60;          // 昼休みの初期値(分)。会社規定で見せるときは45に変える
 const COUNT_CL=[1,2,5];  // 通過回数を数える線の区分
 const REST_R=80;         // 昼休み地点の通過判定の範囲(m)。橋は名前で自動的に広げる(下の rMul)
@@ -156,6 +160,9 @@ $('rest').onclick=()=>{if(sim){simPause(!sim.paused);return}resting?endRest():st
 $('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
 
 /* ===== 画面の表示 ===== */
+/* 今の速度(GPSの位置の動きから。試走中は出さない) */
+const spdV=()=>sim||typeof npSpeed!=='function'?null:npSpeed();
+const spdH=()=>{const v=spdV();return v==null?'--':Math.round(v)+'<small> km/h</small>'},spdT=()=>{const v=spdV();return v==null?'':Math.round(v)+' km/h'};
 const vis=(id,v)=>$(id).classList.toggle('hide',!v);
 function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
@@ -176,16 +183,16 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
-  showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
-  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>',nxt?'次 '+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
+  $('spd').innerHTML=spdH();showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
+  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
  else{let lab,ts;
   if(lastOn){const atEnd=!guard&&lines[lastOn.li].s1-lastOn.s<40&&lastOn.li<lines.length-1;
    if(atEnd){tg=lines[lastOn.li+1].pts[0];lab='次の区間の入口';ts=tg.s}else{tg=lastOn;lab=guard?'戻り地点(休憩前の位置)':'戻り地点';ts=lastOn.s}}
   else{tg=near0;lab='コースの最寄り点';ts=near0.s}
   const dx=tg.x-pos.x,dy=tg.y-pos.y,dist=Math.hypot(dx,dy),b=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
   $('tgLab').textContent=lab;$('tgDist').textContent=dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1)+' km';
-  $('tgDir').textContent=dirs[Math.round(b/45)%8]+(heading==null?'(北が上)':'');$('arr').style.transform='rotate('+(b-(heading||0))+'deg)';$('tgPlan').textContent=fHM(guard?depart(ts):plan(ts));
-  fsBar('<span style="color:var(--late)">コース外</span> '+esc(lab)+' '+$('tgDist').textContent+' '+$('tgDir').textContent,'')}
+  $('tgDir').textContent=dirs[Math.round(b/45)%8]+(heading==null?'(北が上)':'');$('arr').style.transform='rotate('+(b-(heading||0))+'deg)';$('tgPlan').textContent=fHM(guard?depart(ts):plan(ts));$('spd2').innerHTML=spdH();
+  fsBar('<span style="color:var(--late)">コース外</span> '+esc(lab)+' '+$('tgDist').textContent+' '+$('tgDir').textContent+(spdT()?'　'+spdT():''),'')}
  draw(tg)}
 function fsBar(a,b){if(fs)$('fsb').innerHTML='<div>'+a+'</div>'+(b?'<div style="font-size:15px">'+b+'</div>':'')}
 
@@ -345,7 +352,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* ファイル名からコース名: course_A_summer → A夏 */
 function autoName(src){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src);return m?m[1].toUpperCase()+(m[2].toLowerCase()==='summer'?'夏':'冬'):src}
-function defCfg(src){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src||''),d=m&&DEFS[m[1].toUpperCase()],win=m&&m[2].toLowerCase()==='winter';
+function defCfg(src,name){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src||''),d=m&&DEFS[m[1].toUpperCase()],win=m&&m[2].toLowerCase()==='winter';
+ if(!d&&/目的/.test((name||'')+(src||'')))return{st:MOKU.st,en:MOKU.en,lu:String(LUNCH),rest:''};
  return{st:d?d.st:'09:00',en:d?(win&&d.enW?d.enW:d.en):'',lu:String(LUNCH),rest:d?d.rest[0]+'#'+d.rest[1]:''}}
 /* 変換ツール(kawapato-conv)の GeoJSON → 端末に保存する形 */
 function convGeo(gj){const out=[];
@@ -373,14 +381,14 @@ async function readPick(f){const out={courses:[],gates:null,offs:null};
  else out.courses.push({src:f.name.replace(/\.[^.]*$/,''),txt:await f.text()});
  return out}
 function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
- if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src);return true}
+ if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src,c.name);return true}
 function head(){const c=curC();$('cbtn').textContent=c?'▼ '+c.name+'('+c.km+' km)':'▼ コースを追加してください'}
 function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
 function showList(v){$('listCard').classList.toggle('hide',!v);if(v)renderList()}
 function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
  if(!D||D.v!==2){$('msg').textContent=D?'「'+c.name+'」は古い形式です。変換ツールのZIPで読み直してください':'このコースのデータが見つかりません。読み直してください';return false}
  if(resting&&RST&&RST.id!==id)clearRest();
- idx.cur=id;saveIdx();if(!c.cfg||Array.isArray(c.cfg)){c.cfg=defCfg(c.src);saveIdx()}
+ idx.cur=id;saveIdx();if(!c.cfg||Array.isArray(c.cfg)){c.cfg=defCfg(c.src,c.name);saveIdx()}
  $('c_st').value=c.cfg.st||'';$('c_en').value=c.cfg.en||'';$('c_lu').value=c.cfg.lu||'';
  setCourse(D);vc=null;if(!pos)fitAll();head();showList(false);render();return true}
 ids.forEach(k=>$(k).onchange=()=>{const c=curC();if(c){c.cfg={st:$('c_st').value,en:$('c_en').value,lu:$('c_lu').value,rest:$('c_rp').value};saveIdx()}updPlan();render()});
@@ -433,6 +441,7 @@ $('mapst').value=MST;$('mapst').onchange=()=>{MST=$('mapst').value;LS.set('cn_ma
 $('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();render()};
 
 /* ===== 起動 ===== */
+if(LS.get('cn_cfgv')!==CFG_V){idx.list.forEach(c=>{c.cfg=defCfg(c.src,c.name)});saveIdx();LS.set('cn_cfgv',CFG_V)} // 初期値を直したときは一度だけ全コースを置き換える
 head();if(!(idx.cur&&selectCourse(idx.cur))){if(!idx.list.some(x=>x.v===2&&selectCourse(x.id)))showList(true)}
 (()=>{const r=LS.get('cn_rest'),rd=r&&r.t0?new Date(r.t0):null,rk=rd?rd.getFullYear()+'-'+f2(rd.getMonth()+1)+'-'+f2(rd.getDate()):'';loadProg();
  if(r&&rk===dkey()&&r.id===idx.cur&&segs.length){RST=r;resting=true;if(r.s!=null){lastS=r.s;lastOn=ptAt(r.s)}$('rest').classList.add('on')}else if(r)LS.del('cn_rest')})();

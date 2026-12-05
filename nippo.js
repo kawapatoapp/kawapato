@@ -31,15 +31,20 @@ function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
   if(d<200){if(!c||c.k==='move')npStop(npLast.t,npLast)}   // ほぼ同じ場所 → 途切れた所から止まっていた
   else if(c&&c.k==='move')c.dist+=d;else npMove(npLast.t,d); // 離れた場所 → 移動していた(距離は直線で足す)
   npFix=[];npPend=0;npLastMove=null;npFirst=f;npAnc=f;c=npCur()}
+ npSp.push(f);while(npSp.length>2&&t-npSp[1].t>=10000)npSp.shift();
  if(!npFirst)npFirst=f;
  if(!npAnc)npAnc=f;else{const d=Math.hypot(f.x-npAnc.x,f.y-npAnc.y);if(d>=25){npPend+=d;npAnc=f}} // 25mごとに足す(GPSの細かいふらつきを入れない)
  npLast=f;NPD.tl=t;
  npFix.push(f);while(npFix.length>2&&t-npFix[1].t>=NP.WIN*1000)npFix.shift();
  const a=npFix[0],sp=t-a.t,mv=sp>=NP.WIN*800&&Math.hypot(f.x-a.x,f.y-a.y)/(sp/1000)*3.6>=NP.MOVE_KMH;
- if(mv){if(!c||c.k!=='move')npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y));else{c.dist+=npPend;npPend=0}npLastMove=f}
+ if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y));if(resting&&!sim)endRest()}else{c.dist+=npPend;npPend=0}npLastMove=f} // 動き出したら休憩モードも自動で終わる
  else{const s=npLastMove||npFirst;if((!c||c.k==='move')&&t-s.t>=NP.STOP_MIN*60000)npStop(s.t,s)}
  npSave()}
 
+/* 今の速度(km/h)。直近10秒の位置の動きから。15秒以上位置が来ていなければ出さない。3km/h未満はGPSのふらつきとして0 */
+let npSp=[];
+function npSpeed(){const n=Date.now(),L=npSp[npSp.length-1];if(!L||n-L.t>15000||npSp.length<2)return null;
+ const a=npSp[0],dt=(L.t-a.t)/1000;if(dt<2)return null;const v=Math.hypot(L.x-a.x,L.y-a.y)/dt*3.6;return v<3?0:v}
 /* 休憩ボタン(app.js の休憩モード)を押したときは、休憩として記録 */
 function npRest(){npDay();const c=npCur();
  if(c&&c.k!=='move'){c.k='rest';c.q=false}else NPD.e.push({k:'rest',t0:Date.now(),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
@@ -49,7 +54,7 @@ function npRest(){npDay();const c=npCur();
 const npHM=t=>{const d=new Date(t);return f2(d.getHours())+':'+f2(d.getMinutes())};
 function npAsk(){const c=npCur(),v=!!(c&&c.q&&c.k==='wait');$('stq').classList.toggle('hide',!v);
  if(v){$('stqT').textContent=npHM(c.t0)+'から止まっています';$('stqP').textContent=c.pl?c.pl+' 付近':''}}
-function npAns(k){const c=npCur();if(!c||!c.q)return;c.k=k;c.q=false;npSave(true);npAsk();npRender()}
+function npAns(k){const c=npCur();if(!c||!c.q)return;c.k=k;c.q=false;npSave(true);npAsk();if(k==='rest'&&!resting&&!sim&&lines.length)startRest();npRender()} // 休憩と答えたら休憩モードに入る
 $('stqW').onclick=()=>npAns('wait');$('stqR').onclick=()=>npAns('rest');
 
 /* ===== 日報の画面 ===== */

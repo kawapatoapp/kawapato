@@ -120,3 +120,9 @@ body.mapfull #mapw #stq{position:fixed;top:calc(84px + env(safe-area-inset-top,0
 .npb{flex:none;font-size:13px;font-weight:700;padding:2px 8px;border-radius:6px;color:#fff}.npb.move{background:var(--early)}.npb.wait{background:var(--late)}.npb.rest{background:var(--ok)}
 .npe{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px}
 .npe .cb button{flex:1}
+/* β0.19: Netlifyの帯がなくなったので、全画面のボタン列と目的地のカードを下へ戻す/速度 */
+body.mapfull .btns{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+body.mapfull #mapw #ss{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+#spd small,#spd2 small{font-size:.55em;font-weight:700;color:var(--mut)}
+#delta,#spd{white-space:nowrap}.ir>div{min-width:0}
+main{grid-template-columns:minmax(0,1fr)}
