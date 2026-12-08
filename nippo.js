@@ -22,7 +22,7 @@ function npPlace(x,y){let b=null,bd=1e9;for(const p of ALLP.concat(OFF)){const d
  if(!b)return'';return bd<=300?b.n:b.n+' から約'+(bd<1000?Math.round(bd/10)*10+'m':(bd/1000).toFixed(1)+'km')}
 
 const npCur=()=>NPD.e[NPD.e.length-1];
-function npStop(t0,p){const r=resting&&!sim;NPD.e.push({k:r?'rest':'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:!r});npPend=0;npSave(true);npAsk()} // 休憩中に止まったら聞かずに休憩で記録
+function npStop(t0,p){const k=resting&&!sim&&RST&&RST.k!=='none'?(RST.k||'rest'):null;NPD.e.push({k:k||'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:!k});npPend=0;npSave(true);npAsk()} // ⏸ で休憩・待機中に止まったら聞かずにそれで記録
 function npMove(t0,d){const c=npCur();if(c)t0=Math.max(t0,c.t0+1000);NPD.e.push({k:'move',t0,pl:'',dist:d||0});npPend=0;npAnc=npLast;npSave(true);npAsk()}
 
 /* GPSの位置を1回受けるたびに呼ぶ(app.js の watchPosition から) */

@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.24 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.25 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -170,9 +170,12 @@ function showRB(v){$('rb').classList.toggle('hide',!v);if(v){$('rbN2').textConte
 /* β0.24: 休憩は動き出しても終わらない(休憩場所へ走る間に終わってしまっていた)。
    終わるのは ⏸ / 状態の切り替え / コースから80m以上離れたあと、休憩前の位置の近く(前後GUARD m)のコースに戻ったとき。
    休憩中はコースの線を通っても進み具合を動かさない */
-function startRest(at){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
- const s0=at!=null?at:lastS,away=!!(pos&&segs.length&&nearest(pos.x,pos.y).m>80);
- RST={id:idx.cur,s:s0,t0:Date.now(),away};LS.set('cn_rest',RST);if(typeof npRest==='function')npRest(); // 日報に休憩として記録
+/* β0.25: ⏸ で「休憩」「待機」「記録しない」を選ぶ。どれも進み具合を止める一時停止で、違いは日報への記録だけ(k=rest/wait/none) */
+const RK={rest:['休憩中','var(--early)'],wait:['待機中','var(--late)'],none:['一時停止中','var(--mut)']},rk=()=>RST&&RK[RST.k]?RST.k:'rest';
+function startRest(at,k){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+ const s0=at!=null?at:lastS,away=!!(pos&&segs.length&&nearest(pos.x,pos.y).m>80);k=RK[k]?k:'rest';
+ RST={id:idx.cur,s:s0,t0:Date.now(),away,k};LS.set('cn_rest',RST);
+ if(k==='rest'&&typeof npRest==='function')npRest();else if(k==='wait'&&typeof npSetK==='function')npSetK('wait'); // 日報に記録(記録しないときは何もしない)
  resting=true;pend=null;showRB(false);vis('stc',0);$('rest').classList.add('on');render()}
 function restWatch(x,y){if(!RST)return;const r=nearest(x,y);
  if(!RST.away){if(r.m>80){RST.away=true;LS.set('cn_rest',RST)}return}
@@ -188,7 +191,8 @@ function passesAt(o){if(!segs.length)return[];let v;
 function setProg(s){lastS=s;lastOn=ptAt(s);on=false;guard=false;pend=null;fresh=false;asked=!!(PL&&PL.rs!=null&&s>=PL.rs-300);svS=null;saveProg(true)}
 function resumeAt(s,n){if(sim)return;if(resting)clearRest();setProg(s);$('msg').textContent=n+' から再開します';closeSel();render()}
 function lunchAt(s,n){if(sim)return;if(resting)clearRest();setProg(s);startRest(s);$('msg').textContent=n+' で昼休みにしました(戻ったらここから再開)';closeSel()}
-$('rest').onclick=()=>{if(sim){simPause(!sim.paused);return}resting?endRest():startRest()}; // 試走中は再生の一時停止・再開
+$('rest').onclick=()=>{if(sim){simPause(!sim.paused);return} // 試走中は再生の一時停止・再開
+ if(resting){const k=rk();endRest();if(k!=='none'&&typeof npSetK==='function')npSetK('move');render();return} /* ⏸ で終えたら走り出す合図として日報を移動にする */if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}vis('stc',$('stc').classList.contains('hide'))};
 $('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
 
 /* ===== 画面の表示 ===== */
@@ -198,20 +202,24 @@ const spdH=()=>{const v=spdV();return v==null?'--':Math.round(v)+'<small> km/h</
 const vis=(id,v)=>$(id).classList.toggle('hide',!v);
 const stK=()=>{const c=typeof npCur==='function'&&NPD?npCur():null;return c?c.k:null}; // 日報の今の行(移動・待機・休憩)
 const limV=()=>{if(!lastOn||!lines.length)return null;const L=lines[lastOn.li];return L&&L.sp?Math.round(L.sp):null}; // いま走っている区間の規定速度
+/* 規定速度の丸は区間の線と同じ色(β0.25)。仮つなぎは直前の線の区分の色。黄(②)だけ数字を黒に */
+const limS=()=>{let li=lastOn?lastOn.li:-1;while(li>0&&!lines[li].cl)li--;const c=li>=0&&lines[li].cl||0;return'background:'+LCOL[c]+';color:'+(c===2?'#111':'#fff')};
 function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
  const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
  const chip=$('chip');
- if(isRest()){vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent='休憩中';chip.style.color='var(--early)';
+ if(isRest()){const K=RK[rk()];vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';
   $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
-  fsBar('<span style="color:var(--early)">休憩中 '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
+  fsBar('<span style="color:'+K[1]+'">'+K[0]+' '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
  vis('restCard',0);
  if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':'業務開始・試走で表示します','');draw();return}
  vis('onCard',on);vis('offCard',!on);
  if(sim){chip.textContent=sim.paused?'試走：一時停止中':'試走中';chip.style.color='var(--early)'}
  else if(!working()){chip.textContent='業務外';chip.style.color='var(--mut)'}
- else if(!on){chip.textContent='コース外';chip.style.color='var(--late)'}
- else{const k=stK();chip.textContent=k==='wait'?'待機中':'移動中';chip.style.color=k==='wait'?'var(--late)':'var(--ok)'}
+ else{const k=stK(); // 状態の丸は表示だけ。待機・休憩の記録中はコース外でもそちらを出す
+  if(k==='wait'||k==='rest'){chip.textContent=RK[k][0];chip.style.color=RK[k][1]}
+  else if(!on){chip.textContent='コース外';chip.style.color='var(--late)'}
+  else{chip.textContent='移動中';chip.style.color='var(--ok)'}}
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
   if(p0==null){e.textContent='--';e.style.color=''}
@@ -221,8 +229,8 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
-  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;vis('lim',lv!=null);showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
-  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():'')+(limV()!=null?' <span class="lim">'+limV()+'</span>':''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
+  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
+  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():'')+(limV()!=null?' <span class="lim" style="'+limS()+'">'+limV()+'</span>':''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
  else{let lab,ts;
   if(lastOn){const atEnd=!guard&&lines[lastOn.li].s1-lastOn.s<40&&lastOn.li<lines.length-1;
    if(atEnd){tg=lines[lastOn.li+1].pts[0];lab='次の区間の入口';ts=tg.s}else{tg=lastOn;lab=guard?'戻り地点(休憩前の位置)':'戻り地点';ts=lastOn.s}}
@@ -366,10 +374,8 @@ $('ssX').onclick=closeSel;
 $('ssR').onclick=()=>{if(sel&&$('ssV').value!=='')resumeAt(+$('ssV').value,sel.n)};
 $('ssL').onclick=()=>{if(sel&&$('ssV').value!=='')lunchAt(+$('ssV').value,sel.n)};
 /* 状態(移動・待機・休憩)の切り替え: 上の丸い表示をタップ */
-$('chip').onclick=()=>{if(sim||!working())return;vis('stc',$('stc').classList.contains('hide'))};
-$('stc').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;vis('stc',0);if(k==='x')return;
- if(k==='rest'){if(!resting)startRest();return}
- if(resting)endRest();if(typeof npSetK==='function')npSetK(k);render()};
+/* ⏸ の選択(休憩・待機・記録しない) */
+$('stc').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;vis('stc',0);if(k==='x'||resting||sim)return;startRest(null,k)};
 /* Googleマップのルート案内(車)を開く。渡すのは目的地の座標だけ */
 $('nav').onclick=()=>{if(!sel)return;window.open('https://www.google.com/maps/dir/?api=1&destination='+sel.la+','+sel.lo+'&travelmode=driving','_blank','noopener');if(fs)setFs(false)}; // 全画面は閉じて戻る
 /* ===== お問い合わせ(メール) ===== 件名にバージョン、本文に端末の種類を入れる。コース名や位置は入れない(社外秘) */
