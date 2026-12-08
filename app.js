@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.26 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.27 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -21,6 +21,7 @@ const WP_R=100,WP_FAR=300; // 次のポイント: 線から100m以内を通過�
 const GUARD=3000;        // 休憩明けは、休憩前の位置から前後この距離(m)だけを探す
 const JUMP=400,JOK=150;  // 今の位置からこれ(m)より遠い所へコース上の位置が飛ぶときは、その線に沿ってJOK(m)走り続けたときだけ認める(寄り道・交差での飛びを防ぐ)
 const TURN_NEAR=80;      // 次の曲がりの四角を黄色にする距離(m)
+const REST_BACK=300;     // 休憩は、始めた位置の前後この距離(m)のコースに戻ったときだけ自動で終わる(β0.27)
 const BACK_MS=20000;
 const AHEAD=1000,CHEV=80,TURN_SHOW=1500; // 強調する先の距離/向きの印の間隔/曲がりの矢印を地図に出す距離(m)     // 地図を指で動かしたあと、自動で現在地に戻るまでの時間
 const RMIN=50,RMAX=51200;// 地図の表示半径(m)の範囲
@@ -53,7 +54,7 @@ function setCourse(D){lines=[];segs=[];flat=[];ISS=[];META=null;BB=null;let s=0,
   if(k==='l')psp=sp;prev=pts[pts.length-1];lines.push({pts,s1:s,k,cl,sp,lv:o.lv,n:o.n})}
  T=s||1;TB=tb||1;META=(D&&D.meta)||null;
  ISS=((D&&D.issues)||[]).filter(i=>isFinite(i.lat)&&isFinite(i.lon)).map(i=>({...i,x:X(i.lon),y:Y(i.lat)}));
- nxt=null;lastS=null;lastOn=null;on=false;guard=false;asked=false;pend=null;fresh=false;calcTurns();buildPts()}
+ nxt=null;lastS=null;lastOn=null;on=false;guard=false;asked=false;pend=null;fresh=false;DM.m=null;calcTurns();buildPts();loadRef()}
 function at(s){const F=flat;let lo=0,hi=F.length-1;if(s<=F[0].s)return[F[0],F[0],0];if(s>=F[hi].s)return[F[hi],F[hi],0];
  while(hi-lo>1){const m=(lo+hi)>>1;if(F[m].s<=s)lo=m;else hi=m}const a=F[lo],b=F[hi],d=b.s-a.s;return[a,b,d>0?(s-a.s)/d:0]}
 function tbAt(s){if(!flat.length)return 0;const[a,b,u]=at(s);return a.tb+(b.tb-a.tb)*u}
@@ -171,7 +172,8 @@ function showRB(v){$('rb').classList.toggle('hide',!v);if(v){$('rbN2').textConte
    終わるのは ⏸ / 状態の切り替え / コースから80m以上離れたあと、休憩前の位置の近く(前後GUARD m)のコースに戻ったとき。
    休憩中はコースの線を通っても進み具合を動かさない */
 /* β0.25: ⏸ で「休憩」「待機」「記録しない」を選ぶ。どれも進み具合を止める一時停止で、違いは日報への記録だけ(k=rest/wait/none) */
-const RK={rest:['休憩中','var(--early)'],wait:['待機中','var(--late)'],none:['一時停止中','var(--mut)']},rk=()=>RST&&RK[RST.k]?RST.k:'rest';
+/* β0.27: 「記録しない」はなくした(前の版で保存された none は待機として扱う)。待機は走り出したら自動で終わる(nippo.js)。休憩は前後REST_BACK mに戻ったら終わる */
+const RK={rest:['休憩中','var(--early)'],wait:['待機中','var(--late)']},rk=()=>RST&&(RST.k==='wait'||RST.k==='none')?'wait':'rest';
 function startRest(at,k){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  const s0=at!=null?at:lastS,away=!!(pos&&segs.length&&nearest(pos.x,pos.y).m>80);k=RK[k]?k:'rest';
  RST={id:idx.cur,s:s0,t0:Date.now(),away,k};LS.set('cn_rest',RST);
@@ -179,7 +181,7 @@ function startRest(at,k){if(!lines.length){$('msg').textContent='先にコース
  resting=true;pend=null;showRB(false);vis('stc',0);$('rest').classList.add('on');render()}
 function restWatch(x,y){if(!RST)return;const r=nearest(x,y);
  if(!RST.away){if(r.m>80){RST.away=true;LS.set('cn_rest',RST)}return}
- if(r.m<=35&&(RST.s==null||r.c.some(h=>Math.abs(h.s-RST.s)<=GUARD))){endRest();$('msg').textContent='コースに戻ったので休憩を終わりました'}}
+ if(r.m<=35&&(RST.s==null||r.c.some(h=>Math.abs(h.s-RST.s)<=REST_BACK))){endRest();$('msg').textContent='コースに戻ったので休憩を終わりました'}}
 function endRest(){resting=false;LS.del('cn_rest');if(RST&&RST.s!=null){lastS=RST.s;lastOn=ptAt(RST.s);guard=true;on=false}RST=null;$('rest').classList.remove('on');saveProg(true);render()}
 function clearRest(){resting=false;RST=null;LS.del('cn_rest');$('rest').classList.remove('on')}
 /* ===== ここから再開・ここから昼休み(地図で選んだ橋・樋門や長押しの地点) =====
@@ -192,7 +194,7 @@ function setProg(s){lastS=s;lastOn=ptAt(s);on=false;guard=false;pend=null;fresh=
 function resumeAt(s,n){if(sim)return;if(resting)clearRest();setProg(s);$('msg').textContent=n+' から再開します';closeSel();render()}
 function lunchAt(s,n){if(sim)return;if(resting)clearRest();setProg(s);startRest(s);$('msg').textContent=n+' で昼休みにしました(戻ったらここから再開)';closeSel()}
 $('rest').onclick=()=>{if(sim){simPause(!sim.paused);return} // 試走中は再生の一時停止・再開
- if(resting){const k=rk();endRest();if(k!=='none'&&typeof npSetK==='function')npSetK('move');render();return} /* ⏸ で終えたら走り出す合図として日報を移動にする */if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}vis('stc',$('stc').classList.contains('hide'))};
+ if(resting){endRest();if(typeof npSetK==='function')npSetK('move');render();return} /* ⏸ で終えたら走り出す合図として日報を走行にする */if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}vis('stc',$('stc').classList.contains('hide'))};
 $('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
 
 /* ===== 画面の表示 ===== */
@@ -200,7 +202,17 @@ $('rbY').onclick=()=>startRest();$('rbN').onclick=()=>showRB(false);
 const spdV=()=>{if(sim){const q=flat[Math.min(sim.i+1,flat.length-1)];return q?q.sp:null}return typeof npSpeed==='function'?npSpeed():null}; // 試走中はその区間のコース速度
 const spdH=()=>{const v=spdV();return v==null?'--':Math.round(v)+'<small> km/h</small>'},spdT=()=>{const v=spdV();return v==null?'':Math.round(v)+' km/h'};
 const vis=(id,v)=>$(id).classList.toggle('hide',!v);
-const stK=()=>{const c=typeof npCur==='function'&&NPD?npCur():null;return c?c.k:null}; // 日報の今の行(移動・待機・休憩)
+/* 予定よりの分(β0.27 ヒステリシス): 定刻通りには45秒未満で入り、90秒以上で出る。分の数字は境目を15秒越えたら変える。0=定刻通り */
+const DM={m:null};
+function dMin(d){const a=Math.abs(d);let m=DM.m;
+ if(m==null)m=a<60?0:Math.floor(a/60);
+ else if(m===0){if(a>=90)m=Math.floor(a/60)}
+ else if(a<45)m=0;
+ else{const c=Math.max(1,Math.floor(a/60));if(c>m&&a>=c*60+15)m=c;else if(c<m&&a<m*60-15)m=c}
+ return DM.m=m}
+/* コースの終わり(事務所)。いちばん近い事務所の名前を出す */
+function endPt(){if(!flat.length)return null;const e=flat[flat.length-1];let n='事務所',bd=300;for(const o of OFF){const d=Math.hypot(o.x-e.x,o.y-e.y);if(d<bd){bd=d;n=o.n}}return{n,s:T,x:e.x,y:e.y,end:1}}
+const stK=()=>{const c=typeof npCur==='function'&&NPD?npCur():null;return c?c.k:null}; // 日報の今の行(走行・待機・休憩)
 const limV=()=>{if(!lastOn||!lines.length)return null;const L=lines[lastOn.li];return L&&L.sp?Math.round(L.sp):null}; // いま走っている区間の規定速度
 /* 規定速度の丸は区間の線と同じ色(β0.25)。仮つなぎは直前の線の区分の色。黄(②)だけ数字を黒に */
 const limS=()=>{let li=lastOn?lastOn.li:-1;while(li>0&&!lines[li].cl)li--;const c=li>=0&&lines[li].cl||0;return'background:'+LCOL[c]+';color:'+(c===2?'#111':'#fff')};
@@ -219,14 +231,14 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
  else{const k=stK(); // 状態の丸は表示だけ。待機・休憩の記録中はコース外でもそちらを出す
   if(k==='wait'||k==='rest'){chip.textContent=RK[k][0];chip.style.color=RK[k][1]}
   else if(!on){chip.textContent='コース外';chip.style.color='var(--late)'}
-  else{chip.textContent='移動中';chip.style.color='var(--ok)'}}
+  else{chip.textContent='走行中';chip.style.color='var(--ok)'}}
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
-  if(p0==null){e.textContent='--';e.style.color='';e.classList.remove('ontime')}
-  else{const d=sim?sim.dv:ns-p0,a=Math.abs(d); // 試走中は定刻から±30分のあいだをゆっくり揺らす(デモ用)
-   e.classList.toggle('ontime',a<60);e.innerHTML=a<60?'定刻通り':Math.floor(a/60)+'分<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'} // いつも分で表す(秒は出さない、切り捨て)
-  $('dlab').style.visibility=p0!=null&&Math.abs(sim?sim.dv:ns-p0)<60?'hidden':''; // 定刻通りのときは「予定より」を消す
-  nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
+  if(p0==null){e.textContent='--';e.style.color='';e.classList.remove('ontime');DM.m=null}
+  else{const d=sim?sim.dv:ns-p0,m=dMin(d),a=Math.abs(d); // 試走中は定刻から±30分のあいだをゆっくり揺らす(デモ用)
+   e.classList.toggle('ontime',!m);e.innerHTML=!m?'定刻通り':m+'分<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=!m?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'} // いつも分で表す(秒は出さない)
+  $('dlab').style.visibility=p0!=null&&!DM.m?'hidden':''; // 定刻通りのときは「予定より」を消す
+  nxt=WP.find(w=>w.s>lastOn.s+10)||endPt();$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了'; // β0.27: ポイントが終わったら事務所を最後のポイントに
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
   $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
@@ -292,6 +304,9 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
      for(const[c,wd]of[['#111827',6],['#fff',3]]){g.strokeStyle=c;g.lineWidth=wd;for(const d of TI.u)g.stroke(new Path2D(d))}g.restore()}
     else{g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=13;line();head(12);  // 白い矢印に黒い縁(現在地の紺の矢印と区別)
      g.strokeStyle='#fff';g.fillStyle='#fff';g.lineWidth=7;line();head(8)}}}}
+ /* 参考の軌跡(β0.27): 実際に走った線を細い黒の破線で重ねる。表示だけで、進み具合・定刻には使わない */
+ if(REF&&refOn&&REF.length>1){const L=()=>{g.beginPath();let pv=false;for(const q of REF){if(!inV(q.x,q.y)){pv=false;continue}const p=P(q.x,q.y);if(pv)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);pv=true}g.stroke()};
+  g.setLineDash([]);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=5;L();g.setLineDash([7,5]);g.strokeStyle='#111';g.lineWidth=2.5;L();g.setLineDash([])}
  g.setLineDash([8,6]);g.strokeStyle='#fff';g.lineWidth=7;path(q=>q.k==='c'&&q.lv==='critical');g.lineWidth=5;path(q=>q.k==='c'&&q.lv!=='critical');
  g.strokeStyle='#808080';g.lineWidth=5;path(q=>q.k==='c'&&q.lv==='critical');g.lineWidth=3;path(q=>q.k==='c'&&q.lv!=='critical');g.setLineDash([]); // 仮つなぎ(300m超は太く)
  g.font='bold 12px sans-serif';g.lineWidth=3;const pr=R>3200?3:5,lbl=(t,c)=>{g.lineWidth=3;g.strokeStyle='#fff';g.strokeText(t[0],t[1],t[2]);g.fillStyle=c||'#111';g.fillText(t[0],t[1],t[2])};
@@ -444,7 +459,7 @@ async function readPick(f){const out={courses:[],gates:null,offs:null};
 function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
  if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src,c.name);return true}
 function head(){const c=curC();$('cbtn').textContent=c?'▼ '+c.name+'('+c.km+' km)':'▼ コースを追加してください'}
-function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
+function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(LS.get('cn_ref_'+c.id)?' <span class="lab">参考：'+LS.get('cn_ref_'+c.id).d+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
 function showList(v){$('listCard').classList.toggle('hide',!v);if(v)renderList()}
 function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
  if(!D||D.v!==2){$('msg').textContent=D?'「'+c.name+'」は古い形式です。変換ツールのZIPで読み直してください':'このコースのデータが見つかりません。読み直してください';return false}
@@ -459,7 +474,7 @@ $('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=
  if(b.dataset.a==='use')selectCourse(id);
  else if(b.dataset.a==='ren'){const n=prompt('コースの名前',c.name);if(n&&n.trim()){c.name=n.trim();saveIdx();head();renderList()}}
  else if(b.dataset.a==='rel'){fmode={t:'rel',id};$('fl').value='';$('fl').click()}
- else if(b.dataset.a==='del'&&confirm('「'+c.name+'」を削除しますか?(端末の中のコースデータが消えます)')){LS.del('cn_c_'+id);idx.list=idx.list.filter(x=>x.id!==id);
+ else if(b.dataset.a==='del'&&confirm('「'+c.name+'」を削除しますか?(端末の中のコースデータが消えます)')){LS.del('cn_c_'+id);LS.del('cn_ref_'+id);idx.list=idx.list.filter(x=>x.id!==id);
   if(idx.cur===id){if(resting)clearRest();idx.cur=null;saveIdx();if(!idx.list.some(x=>x.v===2&&selectCourse(x.id))){setCourse(null);head()}}else saveIdx();showList(true);head()}};
 $('fl').onchange=async e=>{const f=e.target.files[0];if(!f||!fmode)return;const m=fmode;$('lmsg').textContent='読み込み中…';
  try{const P=await readPick(f),bad=[],C=[];let extra='';
@@ -498,6 +513,18 @@ function dbgInfo(){$('dbgI').classList.toggle('hide',!dbg);if(!dbg)return;if(!se
  t.push('変換ツールの指摘: '+ISS.length+'件(地図に「!」で表示)');
  t.push('通過の判定範囲: 樋門 '+REST_R+'m・橋 '+REST_R*BR_MUL+'m・大橋 '+REST_R*BIG_MUL+'m(次のポイントは '+WP_R+'/'+WP_R*BR_MUL+'/'+WP_R*BIG_MUL+'m、地図に点線の円)');
  $('dbgI').textContent=t.join('\n')}
+/* ===== 参考の軌跡(コースごとに1本。端末の中だけ) ===== */
+let REF=null,refOn=LS.get('cn_refv')!==false;
+function loadRef(){REF=null;const r=idx.cur&&LS.get('cn_ref_'+idx.cur);if(r&&r.c&&r.c.length>3){REF=[];for(let i=0;i+1<r.c.length;i+=3)REF.push({x:X(r.c[i+1]),y:Y(r.c[i])})}
+ $('refI').textContent=r&&r.c?'このコースの参考の軌跡: '+r.d+'('+Math.round(r.c.length/3)+'点)':'このコースの参考の軌跡: なし'}
+$('refv').checked=refOn;$('refv').onchange=()=>{refOn=$('refv').checked;LS.set('cn_refv',refOn);render()};
+$('refS').onclick=()=>{if(!idx.cur){$('msg').textContent='先にコースを読み込んでください';return}
+ let t=LS.get('cn_trk'),lab='今日';if(!t||!t.c||t.c.length<30){t=LS.get('cn_trk_prev');lab='前の日'}
+ if(!t||!t.c||t.c.length<30){alert('記録された軌跡がまだありません(業務中に走ると記録されます)');return}
+ const p=t.d.split('-'),d=(+p[1])+'/'+(+p[2]),c=curC();
+ if(!confirm(lab+'('+d+')の軌跡を「'+c.name+'」の参考にしますか?'+(LS.get('cn_ref_'+idx.cur)?'\n(今の参考の軌跡は置き換わります)':'')))return;
+ if(!LS.set('cn_ref_'+idx.cur,{d,c:t.c})){alert('この端末では保存できませんでした');return}loadRef();renderList();render();$('msg').textContent='参考の軌跡を保存しました'};
+$('refD').onclick=()=>{if(!idx.cur||!LS.get('cn_ref_'+idx.cur))return;if(!confirm('このコースの参考の軌跡を消しますか?'))return;LS.del('cn_ref_'+idx.cur);loadRef();renderList();render()};
 $('mapst').value=MST;$('mapst').onchange=()=>{MST=$('mapst').value;LS.set('cn_map',MST);render()};
 $('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();render()};
 

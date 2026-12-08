@@ -3,8 +3,8 @@
    ・この速さ以上が少し続いたら「移動」。①巡視は10km/hなので、それより低めの7km/hにしている。歩く速さ(〜6km/h)は移動にしない
    ・移動でない状態が5分続いたら、止まった時刻から「待機」の行を作り、待機か休憩かを聞く。答えなければ待機のまま
    ・距離は移動中だけ足す(止まっている間のGPSのふらつきは入れない)。車のメーターとは少しずれるので目安 */
-const NP={MOVE_KMH:7,WIN:30,STOP_MIN:5,ACC:50,GAP:300}; // WIN=速さを見る時間(秒)/ACC=これより精度が悪い位置は使わない(m)/GAP=これ以上GPSが途切れたら空きとして扱う(秒)
-const KN={move:'移動',wait:'待機',rest:'休憩',start:'業務開始',end:'業務終了'};
+const NP={MOVE_KMH:7,WIN:30,STOP_MIN:1,ASK_MIN:5,ACC:50,GAP:300,TRK_M:10}; // β0.27: 止まって1分で待機(STOP_MIN)、待機か休憩かを聞くのは5分(ASK_MIN)。TRK_M=軌跡を残す間隔(m) // WIN=速さを見る時間(秒)/ACC=これより精度が悪い位置は使わない(m)/GAP=これ以上GPSが途切れたら空きとして扱う(秒)
+const KN={move:'走行',wait:'待機',rest:'休憩',start:'業務開始',end:'業務終了'}; // β0.27: 「移動」は「走行」に(手書きの日報に合わせる)
 const isMark=r=>r.k==='start'||r.k==='end'; // 業務開始・終了の行(時間の長さを持たない印)
 let NPD=null,npFix=[],npLast=null,npAnc=null,npFirst=null,npLastMove=null,npPend=0,npSvT=0,npView='cur',npEd=-1;
 /* NPD={d:'YYYY-MM-DD', tl:最後に位置を受けた時刻, e:[{k:'move'|'wait'|'rest', t0:始まり(ミリ秒), pl:場所, dist:移動距離(m), q:未回答}]}
@@ -14,20 +14,29 @@ function npLoad(){const d=dkey(),c=LS.get('cn_nippo');
  if(c&&c.d!==d){if(c.e&&c.e.length){const L=c.e[c.e.length-1];if(c.e.some(r=>r.k==='start')&&L.k!=='end')c.e.push({k:'end',t0:Math.max(c.tl||0,L.t0+1000),pl:'',dist:0}); // 業務終了を押さずに日付が変わった
   LS.set('cn_nippo_prev',c)}NPD={d,e:[],tl:null};LS.set('cn_nippo',NPD)}
  else NPD=c&&c.e?c:{d,e:[],tl:null}}
-function npSave(force){const n=Date.now();if(!force&&n-npSvT<15000)return;npSvT=n;LS.set('cn_nippo',NPD)}
-function npDay(){if(NPD.d===dkey())return;npSave(true);npLoad();npFix=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npAsk()}
+function npSave(force){const n=Date.now();if(!force&&n-npSvT<15000)return;npSvT=n;LS.set('cn_nippo',NPD);if(TRK)LS.set('cn_trk',TRK)}
+/* ===== 実際の軌跡(β0.27) =====
+   業務中、TRK_M(m)進むごとに [緯度,経度,秒] を足していく。今日の分と前の日の分を端末に残す。参考の軌跡(app.js)の元になる */
+let TRK=null,trkL=null;
+function trkDay(){const d=dkey();if(TRK&&TRK.d===d)return;const c=LS.get('cn_trk');
+ if(c&&c.d!==d){if(c.c&&c.c.length)LS.set('cn_trk_prev',c);TRK={d,c:[]};LS.set('cn_trk',TRK)}else TRK=c&&c.c?c:{d,c:[]};
+ trkL=null;const n=TRK.c.length;if(n>=3)trkL={x:X(TRK.c[n-2]),y:Y(TRK.c[n-3])}}
+function trkAdd(la,lo,t,f){if(sim)return;trkDay();if(trkL&&Math.hypot(f.x-trkL.x,f.y-trkL.y)<NP.TRK_M)return;
+ TRK.c.push(+la.toFixed(6),+lo.toFixed(6),Math.round(t/1000)%86400);trkL={x:f.x,y:f.y}}
+function npDay(){trkDay();if(NPD.d===dkey())return;npSave(true);npLoad();npFix=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npAsk()}
 
 /* 場所: 一番近い橋・樋門・事務所。300mより遠いときは「〜から約○m」 */
 function npPlace(x,y){let b=null,bd=1e9;for(const p of ALLP.concat(OFF)){const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;b=p}}
  if(!b)return'';return bd<=300?b.n:b.n+' から約'+(bd<1000?Math.round(bd/10)*10+'m':(bd/1000).toFixed(1)+'km')}
 
 const npCur=()=>NPD.e[NPD.e.length-1];
-function npStop(t0,p){const k=resting&&!sim&&RST&&RST.k!=='none'?(RST.k||'rest'):null;NPD.e.push({k:k||'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:!k});npPend=0;npSave(true);npAsk()} // ⏸ で休憩・待機中に止まったら聞かずにそれで記録
+function npStop(t0,p){const k=resting&&!sim&&RST?rk():null;NPD.e.push({k:k||'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:!k});npPend=0;npSave(true);npAsk()} // ⏸ で休憩・待機中に止まったら聞かずにそれで記録
 function npMove(t0,d){const c=npCur();if(c)t0=Math.max(t0,c.t0+1000);NPD.e.push({k:'move',t0,pl:'',dist:d||0});npPend=0;npAnc=npLast;npSave(true);npAsk()}
 
 /* GPSの位置を1回受けるたびに呼ぶ(app.js の watchPosition から) */
 function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
  const f={t,x:X(lo),y:Y(la)};let c=npCur();if(c&&c.k==='end')return;
+ trkAdd(la,lo,t,f);
  if(c&&c.k==='start'&&!c.pl)c.pl=npPlace(f.x,f.y); // 業務開始の場所は最初の位置で決める
  if(npLast&&t-npLast.t>NP.GAP*1000){ // GPSを止めていた・アプリを閉じていた
   const d=Math.hypot(f.x-npLast.x,f.y-npLast.y);
@@ -40,7 +49,7 @@ function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
  npLast=f;NPD.tl=t;
  npFix.push(f);while(npFix.length>2&&t-npFix[1].t>=NP.WIN*1000)npFix.shift();
  const a=npFix[0],sp=t-a.t,mv=sp>=NP.WIN*800&&Math.hypot(f.x-a.x,f.y-a.y)/(sp/1000)*3.6>=NP.MOVE_KMH;
- if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y))}else{c.dist+=npPend;npPend=0}npLastMove=f} // β0.24: 動き出しても休憩モードは終わらない(休憩場所へ走る分は移動として記録)
+ if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y))}else{c.dist+=npPend;npPend=0}npLastMove=f;if(resting&&!sim&&rk()==='wait')endRest()} // β0.27: 待機は走り出したら自動で終わる(休憩は終わらない) // β0.24: 動き出しても休憩モードは終わらない(休憩場所へ走る分は移動として記録)
  else{const s=npLastMove||npFirst;if((!c||c.k==='move'||c.k==='start')&&t-s.t>=NP.STOP_MIN*60000)npStop(s.t,s)}
  npSave()}
 
@@ -60,7 +69,7 @@ function npSetK(k){npDay();const c=npCur();if(c&&c.k===k){c.q=false;npSave(true)
  else NPD.e.push({k,t0:Math.max(Date.now(),c?c.t0+1000:0),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
  npLastMove=npLast;npSave(true);npAsk();npRender()}
 /* 今日の記録をリセット(確認用)。前の日の日報は残す */
-function npReset(){NPD={d:dkey(),e:[],tl:null};LS.set('cn_nippo',NPD);npFix=[];npSp=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npEd=-1;npWq(false);npAsk();npRender()}
+function npReset(){NPD={d:dkey(),e:[],tl:null};LS.set('cn_nippo',NPD);TRK={d:dkey(),c:[]};LS.set('cn_trk',TRK);trkL=null;npFix=[];npSp=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npEd=-1;npWq(false);npAsk();npRender()}
 /* 業務開始・業務終了の行(app.js から呼ぶ) */
 function npWork(k){npDay();const c=npCur();if(c&&c.q)c.q=false;
  NPD.e.push({k,t0:Math.max(Date.now(),c?c.t0+1000:0),pl:k==='end'&&npLast?npPlace(npLast.x,npLast.y):'',dist:0});
@@ -73,7 +82,7 @@ function npWork(k){npDay();const c=npCur();if(c&&c.q)c.q=false;
 let wqT=null;
 function npWq(v){$('wq').classList.toggle('hide',!v);if(!v)wqT=null}
 function npWorkCheck(){if(!working()||sim){npWq(false);return}
- const c=npCur(),ok=c&&(c.k==='wait'||c.k==='rest')&&!c.ne&&Date.now()-c.t0>=NP.STOP_MIN*60000&&lastS!=null&&T-lastS<=300&&npLast&&OFF.some(o=>Math.hypot(o.x-npLast.x,o.y-npLast.y)<=100);
+ const c=npCur(),ok=c&&(c.k==='wait'||c.k==='rest')&&!c.ne&&Date.now()-c.t0>=NP.ASK_MIN*60000&&lastS!=null&&T-lastS<=300&&npLast&&OFF.some(o=>Math.hypot(o.x-npLast.x,o.y-npLast.y)<=100);
  if(!ok){npWq(false);return}
  if(!wqT)wqT=Date.now()+5*60000;
  $('wq').classList.remove('hide');npAsk();$('wqT').textContent='答えなければ '+npHM(wqT)+' に自動で終了します';
@@ -84,7 +93,7 @@ setInterval(()=>{npWorkCheck();npAsk()},2000);
 
 /* ===== 5分止まったときの問いかけ ===== */
 const npHM=t=>{const d=new Date(t);return f2(d.getHours())+':'+f2(d.getMinutes())};
-function npAsk(){const c=npCur(),v=!!(c&&c.q&&c.k==='wait'&&!sim&&$('wq').classList.contains('hide'));$('stq').classList.toggle('hide',!v);
+function npAsk(){const c=npCur(),v=!!(c&&c.q&&c.k==='wait'&&!sim&&Date.now()-c.t0>=NP.ASK_MIN*60000&&$('wq').classList.contains('hide')); // 待機は1分で記録、聞くのは止まって5分から$('stq').classList.toggle('hide',!v);
  if(v){$('stqT').textContent=npHM(c.t0)+'から止まっています';$('stqP').textContent=c.pl?c.pl+' 付近':''}}
 function npAns(k){const c=npCur();if(!c||!c.q)return;c.k=k;c.q=false;npSave(true);npAsk();if(k==='rest'&&!resting&&!sim&&lines.length)startRest();npRender()} // 休憩と答えたら休憩モードに入る
 $('stqW').onclick=()=>npAns('wait');$('stqR').onclick=()=>npAns('rest');
@@ -94,36 +103,53 @@ const npDur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+'分':Ma
 const npKm=m=>(m/1000).toFixed(1)+' km';
 function npData(){return npView==='cur'?NPD:LS.get('cn_nippo_prev')}
 function npEnd(D,i){const e=D.e;if(i<e.length-1)return e[i+1].t0;return D===NPD&&D.d===dkey()?Math.max(Date.now(),D.tl||0):(D.tl||e[i].t0)}
+/* β0.27: 業務開始のすぐ後ろの行は、業務開始の時刻から始まる扱い(業務開始〜業務終了の合計がぴったり合う) */
+const npS0=(D,i)=>{const r=D.e[i],p=D.e[i-1];return!isMark(r)&&p&&p.k==='start'?p.t0:r.t0};
 function npRender(){if($('nippo').classList.contains('hide'))return;const D=npData(),ok=D&&D.e&&D.e.length;
  const pv=LS.get('cn_nippo_prev');$('npSw').classList.toggle('hide',!pv&&npView==='cur');$('npSw').textContent=npView==='cur'?'前の日':'今日';
  if(D){const p=D.d.split('-'),w='日月火水木金土'[new Date(+p[0],p[1]-1,+p[2]).getDay()];$('npDate').textContent=(+p[1])+'/'+(+p[2])+'('+w+')'}else $('npDate').textContent='';
  if(!ok){$('npKm').textContent='0.0 km';['npTm','npTw','npTr'].forEach(k=>$(k).textContent='0分');
   $('npL').innerHTML='<div class="lab" style="padding:12px 0">'+(npView==='cur'?'まだ記録がありません。GPSを始めると記録します(試走は記録しません)':'前の日の記録はありません')+'</div>';return}
  const sum={move:0,wait:0,rest:0};let km=0;
- const rows=D.e.map((r,i)=>{const t1=npEnd(D,i),du=t1-r.t0,mk=isMark(r);if(!mk)sum[r.k]+=du;if(r.k==='move')km+=r.dist||0;
+ const rows=D.e.map((r,i)=>{const s0=npS0(D,i),t1=npEnd(D,i),du=t1-s0,mk=isMark(r);if(!mk)sum[r.k]+=du;if(r.k==='move')km+=r.dist||0;
   const live=!mk&&i===D.e.length-1&&D===NPD&&D.d===dkey();
-  let h='<div class="npr" data-i="'+i+'"><span class="npt">'+npHM(r.t0)+'</span><span class="npb '+r.k+'">'+KN[r.k]+'</span><span class="npp">'+esc(r.pl||'')+(r.q?' <span class="lab">(自動)</span>':'')+'</span><span class="npd">'+(mk?'':(r.k==='move'?npKm(r.dist||0)+'<br>':'')+(live?'続いている':npDur(du)))+'</span></div>';
-  if(i===npEd&&npView==='cur')h+='<div class="npe"><div class="cb'+(mk?' hide':'')+'">'+['move','wait','rest'].map(k=>'<button type="button" data-k="'+k+'" class="'+(k===r.k?'pri':'')+'">'+KN[k]+'</button>').join('')+'</div>'+
-   '<label>始まり<input type="time" id="npE_t" value="'+npHM(r.t0)+'"></label><label>場所<input type="text" id="npE_p" value="'+esc(r.pl||'')+'" style="width:100%;margin:4px 0 0"></label>'+
-   '<div class="warn" id="npE_m"></div><div class="cb"><button class="pri" type="button" id="npE_s">保存</button><button type="button" id="npE_x">やめる</button><button type="button" id="npE_d">行を消す</button></div></div>';
+  let h='<div class="npr" data-i="'+i+'"><span class="npt">'+npHM(s0)+'</span><span class="npb '+r.k+'">'+KN[r.k]+'</span><span class="npp">'+esc(r.pl||'')+(r.q?' <span class="lab">(自動)</span>':'')+'</span><span class="npd">'+(mk?'':(r.k==='move'?npKm(r.dist||0)+'<br>':'')+(live?'続いている':npDur(du)))+'</span></div>';
+  if(i===npEd&&npView==='cur'){const fix=s0!==r.t0,hasE=!mk&&i<D.e.length-1,pm=k=>'<button type="button" class="pm" data-f="'+k+'">'; 
+   h+='<div class="npe"><div class="cb'+(mk?' hide':'')+'">'+['move','wait','rest'].map(k=>'<button type="button" data-k="'+k+'" class="'+(k===r.k?'pri':'')+'">'+KN[k]+'</button>').join('')+'</div>'+
+   '<div class="npt2"><span class="lab">始まり</span>'+(fix?'<b>'+npHM(s0)+'</b><span class="lab">(業務開始から)</span>':pm('t')+'−5分</button><input type="time" id="npE_t" value="'+npHM(r.t0)+'">'+pm('t')+'＋5分</button>')+'</div>'+
+   (hasE?'<div class="npt2"><span class="lab">終わり</span>'+pm('e')+'−5分</button><input type="time" id="npE_e" value="'+npHM(D.e[i+1].t0)+'">'+pm('e')+'＋5分</button></div>':'')+
+   (mk?'':'<div class="lab" id="npE_l"></div>')+
+   '<label>場所<input type="text" id="npE_p" value="'+esc(r.pl||'')+'" style="width:100%;margin:4px 0 0"></label>'+
+   '<div class="warn" id="npE_m"></div><div class="cb"><button class="pri" type="button" id="npE_s">保存</button><button type="button" id="npE_x">やめる</button><button type="button" id="npE_d">行を消す</button></div></div>'}
   return h});
  $('npKm').textContent=npKm(km);$('npTm').textContent=npDur(sum.move);$('npTw').textContent=npDur(sum.wait);$('npTr').textContent=npDur(sum.rest);
- $('npL').innerHTML=rows.join('')+(npView==='cur'?'<div class="lab" style="padding:8px 0">行をタップすると直せます</div>':'')}
+ $('npL').innerHTML=rows.join('')+(npView==='cur'?'<div class="lab" style="padding:8px 0">行をタップすると直せます</div>':'');npLen()}
 
+/* 直している行の時刻(入力欄の値 → ミリ秒)。変えていなければ秒まで元のまま */
+function npVal(id,orig){const el=$(id);if(!el)return orig;const v=el.value,m=/^(\d\d):(\d\d)$/.exec(v);if(!m)return NaN;if(npHM(orig)===v)return orig;
+ const p=NPD.d.split('-'),o=new Date(orig);return new Date(+p[0],p[1]-1,+p[2],+m[1],+m[2],o.getSeconds(),o.getMilliseconds()).getTime()} // 秒は元のまま(±5分がぴったり5分になる)
+function npEdT(){const i=npEd,r=NPD.e[i],n=NPD.e[i+1];return{s:npS0(NPD,i)!==r.t0?npS0(NPD,i):npVal('npE_t',r.t0),e:n?npVal('npE_e',n.t0):Math.max(Date.now(),NPD.tl||0)}}
+function npLen(){const l=$('npE_l');if(!l||npEd<0)return;const D=NPD,i=npEd,o=npEnd(D,i)-npS0(D,i),t=npEdT(),nw=t.e-t.s;
+ l.textContent=isNaN(nw)?'':'長さ '+npDur(o)+(Math.round(nw/60000)!==Math.round(o/60000)?' → '+npDur(nw):'')}
 let npK=null;
+$('npL').oninput=()=>npLen();
 $('npL').onclick=e=>{if(npView!=='cur')return;const b=e.target.closest('button');
  if(b&&b.dataset.k){npK=b.dataset.k;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('pri',x===b));return}
+ if(b&&b.dataset.f){const el=$(b.dataset.f==='t'?'npE_t':'npE_e'),m=/^(\d\d):(\d\d)$/.exec(el.value);if(!m)return; // ±5分
+  let v=+m[1]*60+ +m[2]+(b.textContent.startsWith('＋')?5:-5);v=Math.max(0,Math.min(1439,v));el.value=f2(Math.floor(v/60))+':'+f2(v%60);npLen();return}
  if(b&&b.id==='npE_x'){npEd=-1;npRender();return}
  if(b&&b.id==='npE_d'){const r=NPD.e[npEd];if(!confirm(npHM(r.t0)+'の「'+KN[r.k]+'」の行を消しますか?(その時間は前の行に入ります)'))return;
   const p=NPD.e[npEd-1];if(p&&p.k==='move'&&r.k==='move')p.dist=(p.dist||0)+(r.dist||0);NPD.e.splice(npEd,1);npEd=-1;npSave(true);npAsk();npRender();return}
- if(b&&b.id==='npE_s'){const r=NPD.e[npEd],v=$('npE_t').value,m=/^(\d\d):(\d\d)$/.exec(v);
-  if(!m){$('npE_m').textContent='時刻を入れてください';return}
-  const p=NPD.d.split('-'),t=new Date(+p[0],p[1]-1,+p[2],+m[1],+m[2]).getTime(),pr=NPD.e[npEd-1],nx=NPD.e[npEd+1];
-  const tt=npHM(r.t0)===v?r.t0:t; // 時刻を変えていなければ秒はそのまま
-  if(pr&&tt<=pr.t0){$('npE_m').textContent='前の行('+npHM(pr.t0)+')より後の時刻にしてください';return}
-  if(nx&&tt>=nx.t0){$('npE_m').textContent='次の行('+npHM(nx.t0)+')より前の時刻にしてください';return}
-  if(tt>Date.now()){$('npE_m').textContent='今より後の時刻にはできません';return}
-  r.t0=tt;r.pl=$('npE_p').value.trim();if(npK){r.k=npK;r.q=false}npEd=-1;npSave(true);npAsk();npRender();return}
+ if(b&&b.id==='npE_s'){const D=NPD,i=npEd,r=D.e[i],n=D.e[i+1],t=npEdT(),msg=x=>$('npE_m').textContent=x;
+  if(isNaN(t.s)||isNaN(t.e)){msg('時刻を入れてください');return}
+  const pr=D.e[i-1];
+  if(pr&&t.s<=npS0(D,i-1)&&npS0(D,i)===r.t0){msg('前の行('+npHM(npS0(D,i-1))+')より後の時刻にしてください');return}
+  if(n){const nn=D.e[i+2],lim=nn?nn.t0:Math.max(Date.now(),D.tl||0);
+   if(t.e<=t.s){msg('終わりは始まりより後にしてください');return}
+   if(t.e>=lim){msg('次の行の終わり('+npHM(lim)+')より前にしてください');return}}
+  else if(t.s>Date.now()){msg('今より後の時刻にはできません');return}
+  if(npS0(D,i)===r.t0)r.t0=t.s;if(n)n.t0=t.e;
+  r.pl=$('npE_p').value.trim();if(npK){r.k=npK;r.q=false}npEd=-1;npSave(true);npAsk();npRender();return}
  if(e.target.closest('.npe'))return;
  const row=e.target.closest('.npr');if(!row)return;const i=+row.dataset.i;npEd=npEd===i?-1:i;npK=null;npRender()};
 $('nip').onclick=()=>{npDay();npView='cur';npEd=-1;$('nippo').classList.remove('hide');npRender()};
@@ -132,4 +158,4 @@ $('npSw').onclick=()=>{npView=npView==='cur'?'prev':'cur';npEd=-1;npRender()};
 setInterval(()=>{if(npEd<0)npRender()},10000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&NPD)npSave(true)});
 
-npLoad();npAsk();
+trkDay();npLoad();npAsk();

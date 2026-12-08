@@ -162,3 +162,9 @@ body.mapfull #mapw #stc{position:fixed;top:calc(84px + env(safe-area-inset-top,0
 /* β0.26: 「定刻通り」は4文字で幅を取るので少し小さく(高さは同じ)。速度と規定速度の丸は折り返さない */
 #delta.ontime{font-size:21px;line-height:1.6}
 .ir .num{white-space:nowrap}
+/* β0.27: 「次：」の行の位置を固定(距離・定刻の行は空でも高さを残す) */
+.ic .np{align-items:flex-start}
+#nd1{min-height:1.2em}#nd2{min-height:1.3em}
+/* β0.27: 日報の行を直す欄(始まり・終わりと±5分) */
+.npt2{display:flex;align-items:center;gap:6px;margin:8px 0}.npt2>.lab:first-child{min-width:3.6em}
+.npt2 input{flex:1;min-width:0;font-size:18px;padding:6px}.npt2 .pm{flex:none;padding:8px 10px;font-size:14px}
