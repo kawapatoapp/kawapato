@@ -22,7 +22,7 @@ function npPlace(x,y){let b=null,bd=1e9;for(const p of ALLP.concat(OFF)){const d
  if(!b)return'';return bd<=300?b.n:b.n+' から約'+(bd<1000?Math.round(bd/10)*10+'m':(bd/1000).toFixed(1)+'km')}
 
 const npCur=()=>NPD.e[NPD.e.length-1];
-function npStop(t0,p){NPD.e.push({k:'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:true});npPend=0;npSave(true);npAsk()}
+function npStop(t0,p){const r=resting&&!sim;NPD.e.push({k:r?'rest':'wait',t0,pl:npPlace(p.x,p.y),dist:0,q:!r});npPend=0;npSave(true);npAsk()} // 休憩中に止まったら聞かずに休憩で記録
 function npMove(t0,d){const c=npCur();if(c)t0=Math.max(t0,c.t0+1000);NPD.e.push({k:'move',t0,pl:'',dist:d||0});npPend=0;npAnc=npLast;npSave(true);npAsk()}
 
 /* GPSの位置を1回受けるたびに呼ぶ(app.js の watchPosition から) */
@@ -40,7 +40,7 @@ function npFeed(la,lo,acc,t){npDay();if(!(acc<=NP.ACC))return;
  npLast=f;NPD.tl=t;
  npFix.push(f);while(npFix.length>2&&t-npFix[1].t>=NP.WIN*1000)npFix.shift();
  const a=npFix[0],sp=t-a.t,mv=sp>=NP.WIN*800&&Math.hypot(f.x-a.x,f.y-a.y)/(sp/1000)*3.6>=NP.MOVE_KMH;
- if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y));if(resting&&!sim)endRest()}else{c.dist+=npPend;npPend=0}npLastMove=f} // 動き出したら休憩モードも自動で終わる
+ if(mv){if(!c||c.k!=='move'){npMove(a.t,Math.hypot(f.x-a.x,f.y-a.y))}else{c.dist+=npPend;npPend=0}npLastMove=f} // β0.24: 動き出しても休憩モードは終わらない(休憩場所へ走る分は移動として記録)
  else{const s=npLastMove||npFirst;if((!c||c.k==='move'||c.k==='start')&&t-s.t>=NP.STOP_MIN*60000)npStop(s.t,s)}
  npSave()}
 
@@ -53,6 +53,14 @@ function npRest(){npDay();const c=npCur();
  if(c&&(c.k==='wait'||c.k==='rest')){c.k='rest';c.q=false}else NPD.e.push({k:'rest',t0:Date.now(),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
  npSave(true);npAsk();npRender()}
 
+/* 状態の手動切り替え(app.js の上の丸い表示から)。休憩は app.js の startRest → npRest で記録する */
+function npSetK(k){npDay();const c=npCur();if(c&&c.k===k){c.q=false;npSave(true);npAsk();npRender();return}
+ if(c&&c.q&&k!=='move'){c.k=k;c.q=false}
+ else if(k==='move')npMove(Date.now(),0);
+ else NPD.e.push({k,t0:Math.max(Date.now(),c?c.t0+1000:0),pl:pos?npPlace(pos.x,pos.y):'',dist:0});
+ npLastMove=npLast;npSave(true);npAsk();npRender()}
+/* 今日の記録をリセット(確認用)。前の日の日報は残す */
+function npReset(){NPD={d:dkey(),e:[],tl:null};LS.set('cn_nippo',NPD);npFix=[];npSp=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npEd=-1;npWq(false);npAsk();npRender()}
 /* 業務開始・業務終了の行(app.js から呼ぶ) */
 function npWork(k){npDay();const c=npCur();if(c&&c.q)c.q=false;
  NPD.e.push({k,t0:Math.max(Date.now(),c?c.t0+1000:0),pl:k==='end'&&npLast?npPlace(npLast.x,npLast.y):'',dist:0});

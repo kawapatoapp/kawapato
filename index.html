@@ -32,16 +32,17 @@
 <div class="card hide" id="listCard"><div class="lab">コース一覧(端末の中だけに保存されます)</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div>
 <div id="info">
 <div class="card ic" id="onCard">
-<div class="ir"><div><div class="lab" id="dlab">予定より</div><div class="num" id="delta">--</div></div><div style="text-align:center"><div class="lab">速度</div><div class="num" id="spd">--</div></div><div style="text-align:right"><div class="lab">進捗</div><b id="prog">--</b></div></div>
+<div class="ir"><div><div class="lab" id="dlab">予定より</div><div class="num" id="delta">--</div></div><div style="text-align:center"><div class="lab">速度</div><div class="num"><span id="spd">--</span><span class="lim hide" id="lim"></span></div></div><div style="text-align:right"><div class="lab">進捗</div><b id="prog">--</b></div></div>
 <div class="np"><div style="min-width:0;flex:1"><div id="nxl"><span class="lab">次：</span><b id="nx">--</b></div><div id="nd1"></div><div id="nd2"></div></div><div class="tn hide" id="tn"></div></div></div>
 <div class="card ic hide" id="restCard"><div class="lab">休憩中(経過)</div><div class="mid" id="rEl">0:00</div>
-<div class="row"><div><div class="lab">再開予定</div><b id="rRe">--:--</b></div></div><div class="lab">動き出すと自動で休憩を終わり、休憩前の位置から再開します(⏸ でも終われます)</div></div>
+<div class="row"><div><div class="lab">再開予定</div><b id="rRe">--:--</b></div></div><div class="lab">コースから離れて、休憩前の位置の近くのコースに戻ると自動で終わります(⏸ でも終われます)</div></div>
 <div class="card ic hide" id="offCard"><div class="lab" id="tgLab">戻り地点</div>
 <div class="mid"><svg class="arrow" id="arr" viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21Z" fill="currentColor"/></svg><span id="tgDist">--</span></div>
-<div class="row"><div><div class="lab">方角</div><b id="tgDir">--</b></div><div><div class="lab">そこの予定</div><b id="tgPlan">--:--</b></div><div><div class="lab">速度</div><b id="spd2">--</b></div></div></div>
+<div class="row"><div><div class="lab">向き</div><b id="tgDir">--</b></div><div><div class="lab">そこの予定</div><b id="tgPlan">--:--</b></div><div><div class="lab">速度</div><b id="spd2">--</b></div></div></div>
 </div>
 <div id="mapw"><canvas id="cv"></canvas><div class="bal hide" id="bal"><b></b><div></div></div>
-<div class="card hide" id="ss"><b id="ssN"></b> <span class="lab" id="ssD"></span><div class="cb"><button class="pri" id="nav" type="button">🚗 ナビで行く</button><button id="ssX" type="button">選択をやめる</button></div></div><div class="warn" id="warn"></div><button id="loc" type="button" aria-label="現在地に戻る" title="現在地"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="7"/><path d="M13 2v4M13 20v4M2 13h4M20 13h4"/><circle class="dot" cx="13" cy="13" r="3.2"/></svg></button>
+<div class="card hide" id="ss"><b id="ssN"></b> <span class="lab" id="ssD"></span><div class="cb hide" id="ssC"><select id="ssV"></select><button id="ssR" type="button">ここから再開</button><button id="ssL" type="button">ここから昼休み</button></div><div class="cb"><button class="pri" id="nav" type="button">🚗 ナビで行く</button><button id="ssX" type="button">選択をやめる</button></div></div>
+<div class="card hide" id="stc"><b>いまの状態</b> <span class="lab">日報の記録を切り替えます</span><div class="cb"><button type="button" data-k="move">移動</button><button type="button" data-k="wait">待機</button><button type="button" data-k="rest">休憩</button><button type="button" data-k="x">閉じる</button></div></div><div class="warn" id="warn"></div><button id="loc" type="button" aria-label="現在地に戻る" title="現在地"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="7"/><path d="M13 2v4M13 20v4M2 13h4M20 13h4"/><circle class="dot" cx="13" cy="13" r="3.2"/></svg></button>
 <div class="card hide" id="wq"><b>事務所に戻りました</b> <span class="lab">業務を終わりますか</span><div class="cb"><button class="pri" id="wqY" type="button">終わる</button><button id="wqN" type="button">まだ続ける</button></div><div class="lab" id="wqT"></div></div>
 <div class="card hide" id="stq"><b id="stqT"></b> <span class="lab" id="stqP"></span><div class="cb"><button class="pri" id="stqW" type="button">待機</button><button class="pri" id="stqR" type="button">休憩</button></div><div class="lab">答えないまま動き出したら待機で記録します</div></div>
 <div class="card hide" id="rb"><b>休憩地点です</b> <span class="lab" id="rbN2"></span><div class="cb"><button class="pri" id="rbY" type="button">休憩する</button><button id="rbN" type="button">あとで</button></div></div></div>
@@ -58,6 +59,8 @@
 <label>地図の見た目<br><select id="mapst"><option value="std">標準</option><option value="pale">淡色</option><option value="mono">白黒(地図だけ)</option></select></label>
 <label class="ck"><input type="checkbox" id="dbg">デバッグ表示</label>
 <pre class="dbg hide" id="dbgI"></pre>
+<button id="reset" type="button" style="width:100%;margin:6px 0">今日の記録をリセット(確認用)</button>
+<div class="lab">業務中の印・進み具合・休憩・今日の日報を消して、まっさらにします(コースと設定は残ります)</div>
 </details>
 <div class="lab" style="text-align:center;padding:6px 0 14px"><a href="#" id="tlink" style="color:inherit">利用規約</a>　・　<a href="#" id="mail" style="color:inherit">お問い合わせ</a>　・　© 2026 kawapato-app</div></main>
 <script src="app.js"></script>
