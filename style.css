@@ -159,3 +159,6 @@ body.mapfull #mapw #stc{position:fixed;top:calc(84px + env(safe-area-inset-top,0
 #stc .cb button{flex:1;padding:14px 8px;font-size:17px}
 #ssC select{flex:1 1 100%;font-size:15px;padding:6px}
 #ssC button{flex:1}
+/* β0.26: 「定刻通り」は4文字で幅を取るので少し小さく(高さは同じ)。速度と規定速度の丸は折り返さない */
+#delta.ontime{font-size:21px;line-height:1.6}
+.ir .num{white-space:nowrap}

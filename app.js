@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.25 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.26 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -222,9 +222,9 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   else{chip.textContent='移動中';chip.style.color='var(--ok)'}}
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
-  if(p0==null){e.textContent='--';e.style.color=''}
+  if(p0==null){e.textContent='--';e.style.color='';e.classList.remove('ontime')}
   else{const d=sim?sim.dv:ns-p0,a=Math.abs(d); // 試走中は定刻から±30分のあいだをゆっくり揺らす(デモ用)
-   e.innerHTML=a<60?'定刻通り':Math.floor(a/60)+'分<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'} // いつも分で表す(秒は出さない、切り捨て)
+   e.classList.toggle('ontime',a<60);e.innerHTML=a<60?'定刻通り':Math.floor(a/60)+'分<small>'+(d>0?'遅れ':'早い')+'</small>';e.style.color=a<60?'var(--ok)':d>0?(a>300?'var(--bad)':'var(--late)'):'var(--early)'} // いつも分で表す(秒は出さない、切り捨て)
   $('dlab').style.visibility=p0!=null&&Math.abs(sim?sim.dv:ns-p0)<60?'hidden':''; // 定刻通りのときは「予定より」を消す
   nxt=WP.find(w=>w.s>lastOn.s+10)||null;$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了';
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
