@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.28 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.29 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -106,6 +106,7 @@ const f2=n=>String(n).padStart(2,'0'),fHM=t=>t==null?'--:--':f2(Math.floor(t/360
 const fDur=t=>{t=Math.max(0,Math.floor(t));return t>=3600?Math.floor(t/3600)+':'+f2(Math.floor(t%3600/60))+':'+f2(t%60):Math.floor(t/60)+':'+f2(t%60)};
 const fH=t=>Math.floor(t/3600)+'時間'+f2(Math.round(t%3600/60))+'分';
 const dirs=['北','北東','東','南東','南','南西','西','北西'],rdirs=['前','右前','右','右後ろ','後ろ','左後ろ','左','左前']; // rdirs=進んでいる向きから見た方向
+var vw=null; // β0.28: 業務外の現在地表示用のGPS(起動直後の描画でも使うので先頭で宣言)
 let pos=null,heading=null,ref=null,lastS=null,lastOn=null,on=false,R=400,near0=null,guard=false,asked=false,pend=null,fresh=false; // pend=遠くへの飛びの確かめ中 fresh=開き直した直後(1回目は今いる場所にすなおに合わせる)
 
 /* 次の曲がり: コース全体を5mごとにたどり、線のつなぎ目もまたいで探す。
@@ -543,7 +544,7 @@ $('tclose').onclick=()=>$('terms').classList.add('hide');
 $('tlink').onclick=e=>{e.preventDefault();showTerms(true)};
 if(LS.get('cn_terms')!==TV)showTerms(false);
 (()=>{const s=$('splash');let d=0;const out=()=>{if(d)return;d=1;s.classList.add('out');setTimeout(()=>s.remove(),500)};s.onclick=out;setTimeout(out,2000)})();
-let wid=null,simT=null,wl=null,vw=null; // vw=業務外の現在地表示用のGPS
+let wid=null,simT=null,wl=null;
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;dayCheck();if(wid!=null||simT)lock()});
 /* ===== 業務(業務開始〜業務終了のあいだだけGPSを使い、日報を記録する) =====
