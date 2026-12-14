@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.27 (12/8)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.28 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -218,13 +218,14 @@ const limV=()=>{if(!lastOn||!lines.length)return null;const L=lines[lastOn.li];r
 const limS=()=>{let li=lastOn?lastOn.li:-1;while(li>0&&!lines[li].cl)li--;const c=li>=0&&lines[li].cl||0;return'background:'+LCOL[c]+';color:'+(c===2?'#111':'#fff')};
 function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
- const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
+ const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos&&(working()||!!sim)); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
  const chip=$('chip');
  if(isRest()){const K=RK[rk()];vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';
   $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
   fsBar('<span style="color:'+K[1]+'">'+K[0]+' '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
  vis('restCard',0);
- if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':'業務開始・試走で表示します','');draw();return}
+ if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':(vw!=null?'GPSの電波を待っています':'現在地ボタンで現在地を表示します'),'');draw();return}
+ if(!working()&&!sim){vis('onCard',0);vis('offCard',0);chip.textContent='業務外';chip.style.color='var(--mut)';fsBar('業務外(現在地だけ表示)','');draw();return} // β0.28: 業務外は現在地を地図に出すだけ
  vis('onCard',on);vis('offCard',!on);
  if(sim){chip.textContent=sim.paused?'試走：一時停止中':'試走中';chip.style.color='var(--early)'}
  else if(!working()){chip.textContent='業務外';chip.style.color='var(--mut)'}
@@ -360,7 +361,8 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  cv.addEventListener('wheel',e=>{e.preventDefault();const C=center();if(!C)return;if(!(follow&&pos)){vc={...C};follow=false}R=clampR(R*(e.deltaY>0?1.25:0.8));lastTouch=Date.now();redraw()},{passive:false})})();
 $('zo').onclick=()=>{R=clampR(R*2);render()};$('zi').onclick=()=>{R=clampR(R/2);render()};
 $('all').onclick=()=>{fitAll();follow=false;lastTouch=Date.now();render()};
-$('loc').onclick=()=>{if(!pos)return;follow=true;vc=null;hold=false;render()};
+$('loc').onclick=()=>{if(!working()&&!sim&&vw==null)viewGps(); // β0.28: 業務外でも現在地ボタンでGPSを使う(地図に出すだけ)
+ if(!pos)return;follow=true;vc=null;hold=false;render()};
 /* ===== 施設の検索・ナビ・全画面 ===== */
 const nrm=t=>String(t).normalize('NFKC').replace(/\s/g,'').toLowerCase(); // 全角/半角・空白の違いを無視
 $('srch').onclick=()=>{const v=$('sp').classList.contains('hide');vis('sp',v);$('srch').classList.toggle('on',v);if(v)setTimeout(()=>$('sq').focus(),50)};
@@ -541,7 +543,7 @@ $('tclose').onclick=()=>$('terms').classList.add('hide');
 $('tlink').onclick=e=>{e.preventDefault();showTerms(true)};
 if(LS.get('cn_terms')!==TV)showTerms(false);
 (()=>{const s=$('splash');let d=0;const out=()=>{if(d)return;d=1;s.classList.add('out');setTimeout(()=>s.remove(),500)};s.onclick=out;setTimeout(out,2000)})();
-let wid=null,simT=null,wl=null;
+let wid=null,simT=null,wl=null,vw=null; // vw=業務外の現在地表示用のGPS
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;dayCheck();if(wid!=null||simT)lock()});
 /* ===== 業務(業務開始〜業務終了のあいだだけGPSを使い、日報を記録する) =====
@@ -559,7 +561,16 @@ function startGps(){if(wid!=null)return;if(!navigator.geolocation){$('msg').text
   setPos(X(p.coords.longitude),Y(p.coords.latitude),p.coords.heading!=null&&p.coords.speed>1?p.coords.heading:null)},
   e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})}
 function stopGps(){if(wid!=null)navigator.geolocation.clearWatch(wid);wid=null;if(!simT)try{wl&&wl.release()}catch(e){}}
-function workStart(){dayCheck();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
+/* β0.28: 業務外の現在地表示。地図に位置を出すだけで、進み具合・通過・日報には一切触らない */
+function viewGps(){if(vw!=null||!navigator.geolocation){if(!navigator.geolocation)$('msg').textContent='この端末ではGPSを使えません';return}
+ $('msg').textContent='現在地を探しています…';follow=true;vc=null;hold=false;
+ vw=navigator.geolocation.watchPosition(p=>{if(working()||sim||wid!=null)return;
+  const x=X(p.coords.longitude),y=Y(p.coords.latitude);
+  if(p.coords.heading!=null&&p.coords.speed>1&&isFinite(p.coords.heading))heading=p.coords.heading;else if(pos&&Math.hypot(x-pos.x,y-pos.y)>6)heading=(Math.atan2(x-pos.x,y-pos.y)*180/Math.PI+360)%360;
+  pos={x,y};$('msg').textContent='業務外：現在地のみ表示(精度 約'+Math.round(p.coords.accuracy)+' m)';render()},
+  e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000})}
+function stopView(){if(vw!=null)navigator.geolocation.clearWatch(vw);vw=null}
+function workStart(){dayCheck();stopView();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  LS.set('cn_work',{d:dkey(),t0:Date.now()});if(typeof npWork==='function')npWork('start');startGps();btnState();render()}
 function workEnd(){LS.del('cn_work');if(typeof npWork==='function')npWork('end');stopGps();if(resting)clearRest();showRB(false);
  $('msg').textContent='業務を終了しました。日報ボタンで今日の記録を見られます';btnState();render()}
