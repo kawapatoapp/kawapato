@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.29 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.30 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -60,7 +60,7 @@ function at(s){const F=flat;let lo=0,hi=F.length-1;if(s<=F[0].s)return[F[0],F[0]
 function tbAt(s){if(!flat.length)return 0;const[a,b,u]=at(s);return a.tb+(b.tb-a.tb)*u}
 function ptAt(s){if(!flat.length)return null;const[a,b,u]=at(s);return{x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,s,li:b.li,d:0}}
 function proj(g,x,y){const ax=g.a.x,ay=g.a.y,dx=g.b.x-ax,dy=g.b.y-ay,L=dx*dx+dy*dy;let t=L?((x-ax)*dx+(y-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));
- const qx=ax+t*dx,qy=ay+t*dy;return{d:Math.hypot(x-qx,y-qy),s:g.a.s+t*Math.sqrt(L),li:g.li,x:qx,y:qy}}
+ const qx=ax+t*dx,qy=ay+t*dy;return{d:Math.hypot(x-qx,y-qy),s:g.a.s+t*Math.sqrt(L),li:g.li,x:qx,y:qy,hd:(Math.atan2(dx,dy)*180/Math.PI+360)%360}}
 function nearest(x,y){let m=1e9;const all=[];for(const g of segs){const h=proj(g,x,y);if(h.d<m)m=h.d;all.push(h)}return{m,c:all.filter(h=>h.d<=m+15),a:all}}
 /* 点(px,py)のそばを通る回(通過)をコースの順に拾う。filt に合わない線では数えない */
 function visits(px,py,rad,filt){const out=[];let cur=null;
@@ -138,6 +138,32 @@ function calcTurns(){turns=[];if(flat.length<2)return;const ST=5,S1=flat[flat.le
   if(b.s-a.s<60&&Math.abs(a.t)>=113&&Math.abs(b.t)>=113){bad.add(a);bad.add(b)}}
  turns=turns.filter(o=>!bad.has(o))}
 const TI={45:['M8 21V13l8-8','M10.5 5H16v5.5'],90:['M7 21V9h11','M14 5l4 4-4 4'],135:['M7 21V9l10 10','M11.5 19H17v-5.5'],u:['M6 21V9a5 5 0 0 1 10 0v10','M12.5 15.5 16 19l3.5-3.5']};
+/* β0.30: 曲がる直前の大きな案内。曲がるまで約10秒(速さが分からない・遅いときは30m)で情報カードの上に出す。
+   80m手前で右の四角が黄色になるのはそのまま(ウィンカーの合図) */
+const BIG_SEC=10,BIG_M0=30;let bigS=null,bigD=0;
+const TLAB=(o)=>{const lr=o.r?'右':'左';return o.c==='u'?'Uターン':o.c==45?'斜め'+lr+'へ':o.c==135?lr+'に大きく曲がる':lr+'に曲がる'};
+function bigTurn(off){const e=$('bigT');if(!e)return;
+ const o=!off&&lastOn&&!isRest()?turns.find(x=>x.s>lastOn.s+2):null;
+ if(!o){if(bigS!=null){bigS=null;e.classList.add('hide')}return}
+ const d=o.s-lastOn.s,v=spdV(),trig=v!=null&&v>=3?Math.max(15,Math.min(120,v/3.6*BIG_SEC)):BIG_M0;
+ if(bigS!==o.s){if(d>trig){if(bigS!=null){bigS=null;e.classList.add('hide')}return}bigS=o.s;bigD=Math.max(d,1);drawBig(o)}
+ else if(d>bigD+25){bigS=null;e.classList.add('hide');return} // 戻ってしまったときは消す
+ e.classList.remove('hide');$('bgL').textContent=TLAB(o);$('bgD').innerHTML=Math.max(0,Math.round(d))+'<small> m</small>';
+ $('bgB').style.width=Math.max(0,Math.min(100,d/bigD*100))+'%';
+ const p=TI[o.c];$('bgI').innerHTML='<svg class="'+(o.c!=='u'&&!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg>'}
+/* 曲がる地点の前後のコースの形を、来た向きが上になるように小さく描く(道路のデータはないので、コースの線だけ) */
+function drawBig(o){const cv=$('bgC');if(!cv)return;const dpr=devicePixelRatio||1,W0=cv.clientWidth||110,H0=cv.clientHeight||110;cv.width=W0*dpr;cv.height=H0*dpr;
+ const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W0,H0);
+ const c=ptAt(o.s),a=ptAt(Math.max(0,o.s-30)),th=Math.atan2(c.x-a.x,c.y-a.y),co=Math.cos(th),si=Math.sin(th),k=Math.min(W0,H0)/150,cx=W0/2,cy=H0*.5;
+ const P2=q=>{const rx=q.x-c.x,ry=q.y-c.y;return[cx+(rx*co-ry*si)*k,cy-(rx*si+ry*co)*k]};
+ g.lineCap='round';g.lineJoin='round';
+ g.strokeStyle='rgba(150,150,150,.45)';g.lineWidth=5;g.beginPath(); // 近くを通る別のコースの線(薄く)
+ for(const q of segs){if(Math.abs((q.a.s+q.b.s)/2-o.s)<90)continue;if(Math.hypot(q.a.x-c.x,q.a.y-c.y)>110&&Math.hypot(q.b.x-c.x,q.b.y-c.y)>110)continue;const A=P2(q.a),B=P2(q.b);g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1])}g.stroke();
+ const pts=[];for(let s1=Math.max(0,o.s-70);s1<=Math.min(T,o.s+70);s1+=3)pts.push(P2(ptAt(s1)));
+ const ln=(col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()};
+ ln('#111827',11);ln('#fff',6);
+ const L=pts.length;if(L>3){const e1=pts[L-1],e0=pts[L-4],an=Math.atan2(e1[1]-e0[1],e1[0]-e0[0]);g.save();g.translate(e1[0],e1[1]);g.rotate(an);g.fillStyle='#fff';g.strokeStyle='#111827';g.lineWidth=2;
+  g.beginPath();g.moveTo(9,0);g.lineTo(-7,-8);g.lineTo(-7,8);g.closePath();g.fill();g.stroke();g.restore()}}
 function showTurn(){const tn=$('tn'),o=turns.find(x=>x.s>lastOn.s+2);
  if(!o){tn.classList.add('hide');return}
  const d=o.s-lastOn.s,p=TI[o.c];tn.classList.remove('hide');tn.classList.toggle('near',d<=TURN_NEAR);
@@ -153,6 +179,9 @@ function setPos(x,y,hd){pos={x,y};
  if(o){const near=v=>r.c.reduce((a,b)=>Math.abs(b.s-v)<Math.abs(a.s-v)?b:a);
   if(lastS==null){const c=r.a.filter(q=>q.d<=50);h=(c.length?c:r.c).reduce((a,b)=>b.s<a.s?b:a)} // 最初は50m以内の線のうち一番手前(朝の事務所では、夕方の帰りの線より出ていく線を優先)
   else{h=near(lastS);
+   if(!sim&&!guard&&heading!=null&&r.c.length>1){const v=spdV(); // β0.30: 往復で線が重なる所は、進んでいる向きに合う線を選ぶ(手前でUターンしても帰りの線に乗り移る)
+    const df=q=>{const a=Math.abs(q.hd-heading)%360;return a>180?360-a:a};
+    if(v!=null&&v>=5&&df(h)>120){const ok=r.c.filter(q=>df(q)<60);if(ok.length)h=ok.reduce((a,b)=>Math.abs(b.s-lastS)<Math.abs(a.s-lastS)?b:a)}}
    if(guard){if(Math.abs(h.s-lastS)>GUARD)o=false} // 休憩明けは、休憩前の位置の近くに戻るまでコース外扱い
    else if(!sim&&!fresh&&Math.abs(h.s-lastS)>JUMP){ // 遠くへの飛び: その線に沿ってJOK(m)先へ進んだら認める。それまではコース外扱い
     const c=pend?near(pend.s):h;
@@ -221,10 +250,10 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
  const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos&&(working()||!!sim)); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
  const chip=$('chip');
- if(isRest()){const K=RK[rk()];vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';
+ if(isRest()){bigTurn(true);const K=RK[rk()];vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';$('rNt').textContent=rk()==='wait'?'走り出すと自動で終わります(⏸でも終了)':'元の場所(前後300m)に戻ると自動で終わります(⏸でも終了)';
   $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
   fsBar('<span style="color:'+K[1]+'">'+K[0]+' '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
- vis('restCard',0);
+ vis('restCard',0);if(!on||!pos)bigTurn(true);
  if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':(vw!=null?'GPSの電波を待っています':'現在地ボタンで現在地を表示します'),'');draw();return}
  if(!working()&&!sim){vis('onCard',0);vis('offCard',0);chip.textContent='業務外';chip.style.color='var(--mut)';fsBar('業務外(現在地だけ表示)','');draw();return} // β0.28: 業務外は現在地を地図に出すだけ
  vis('onCard',on);vis('offCard',!on);
@@ -243,7 +272,7 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   nxt=WP.find(w=>w.s>lastOn.s+10)||endPt();$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了'; // β0.27: ポイントが終わったら事務所を最後のポイントに
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
-  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
+  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();bigTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
   fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():'')+(limV()!=null?' <span class="lim" style="'+limS()+'">'+limV()+'</span>':''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
  else{let lab,ts;
   if(lastOn){const atEnd=!guard&&lines[lastOn.li].s1-lastOn.s<40&&lastOn.li<lines.length-1;

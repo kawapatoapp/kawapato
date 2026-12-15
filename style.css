@@ -168,3 +168,19 @@ body.mapfull #mapw #stc{position:fixed;top:calc(84px + env(safe-area-inset-top,0
 /* β0.27: 日報の行を直す欄(始まり・終わりと±5分) */
 .npt2{display:flex;align-items:center;gap:6px;margin:8px 0}.npt2>.lab:first-child{min-width:3.6em}
 .npt2 input{flex:1;min-width:0;font-size:18px;padding:6px}.npt2 .pm{flex:none;padding:8px 10px;font-size:14px}
+
+/* β0.30: 曲がる直前の大きな案内(情報カードの上に重ねる。全画面では地図の上) */
+.ic{position:relative}
+#bigT{position:absolute;inset:0;z-index:3;display:flex;gap:12px;align-items:center;padding:10px 14px;background:var(--card);border:3px solid var(--late);border-radius:inherit}
+#bigT.hide{display:none}
+#bgC{flex:none;width:130px;height:130px;min-height:0;border-radius:10px;background:#2b332e}
+.bgR{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bgI svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.bgI svg.m{transform:scaleX(-1)}
+.bgL{font-size:20px;font-weight:800;color:var(--late);white-space:nowrap}
+.bgD{font-size:38px;font-weight:800;line-height:1.05}
+.bgD small{font-size:16px;font-weight:600;color:var(--mut)}
+.bgBar{height:7px;border-radius:4px;background:var(--line);margin-top:4px;overflow:hidden}
+#bgB{height:100%;background:var(--late);border-radius:4px}
+body.mapfull #bigT{position:fixed;inset:auto;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));height:156px;z-index:62;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+body.mapfull #bgC{position:static;inset:auto;width:130px;height:130px!important;min-height:0;z-index:auto;border-radius:10px}
