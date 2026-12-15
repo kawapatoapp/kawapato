@@ -8,8 +8,7 @@
 const HR={ROAD:50,DIKE:20,ARRIVE:50,OFF:100,ON:60,STOP_MIN:5,RUN:1000,PASS_LOG:150};
 const ORS_URLS=['https://api.openrouteservice.org/v2/directions/driving-car/geojson','https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson'];
 const ORS_ATTR='© openrouteservice by HeiGIT | Data from OpenStreetMap';
-let HD={at:'12:00',spots:[],courses:{}}; // data/hiru.json(行き先の一覧と、コースごとのいつもの行き先)
-let hrOn=LS.get('cn_hron')!==false,HV=null,hrRun=null,hrRunNo=false,hrOffN=0,hrStopAsk=0,hrBusy=false,hrLogV='cur';
+let hrOn=LS.get('cn_hron')===true,HV=null,hrRun=null,hrRunNo=false,hrOffN=0,hrStopAsk=0,hrBusy=false,hrLogV='cur';
 const HRM=new Map(); // ルートを地図・計算用に組み立てたもの(キーごと)
 const hiruOn=()=>hrOn;
 const hrKey=()=>LS.get('cn_orskey')||'';
@@ -27,15 +26,13 @@ function hlog(m,p){let L=LS.get('cn_hlog');if(!L||L.d!==dkey()){if(L&&L.e&&L.e.l
  const e={t:Date.now(),m};if(p){e.la=+(p.y/KY+43.22).toFixed(5);e.lo=+(p.x/KX+141.78).toFixed(5)}
  L.e.push(e);if(L.e.length>300)L.e.shift();LS.set('cn_hlog',L);if(dbg)hlRender()}
 
-/* ===== 行き先 ===== コースの設定で選んだもの(地図で決めた場所も可)→ data/hiru.json のコースごとの行き先 */
-const hrLetter=c=>{const m=/^course_([A-Za-z0-9]+)_/i.exec(c.src||'');return m?m[1].toUpperCase():(/^[A-D]/.exec(c.name||'')||[''])[0]};
-function hrSpot(c){c=c||curC();if(!c)return null;const cf=c.cfg||{};
- if(cf.hd&&cf.hdn===cf.hd.n)return cf.hd;
- const n=cf.hdn||(HD.courses[hrLetter(c)]||{}).spot;return HD.spots.find(o=>o.n===n)||(cf.hd&&!cf.hdn?cf.hd:null)}
-function hiruSetDest(o){const c=curC();if(!c)return;const n=prompt('昼ナビの行き先の名前',o.t==='pin'?'':o.n);if(n==null)return;
- const nm=(n.trim()||'地図で選んだ行き先');c.cfg={...c.cfg,hd:{n:nm,la:+(o.y/KY+43.22).toFixed(5),lo:+(o.x/KX+141.78).toFixed(5)},hdn:nm};saveIdx();
- $('msg').textContent='「'+nm+'」をこのコースの昼ナビの行き先にしました';closeSel();hpRender();updPlan();render()}
-
+/* ===== 行き先 ===== β0.36: メモの中から選ぶ(コースごとに cfg.dm にメモのIDを覚える)。初期値は持たない */
+function hrSpot(c){c=c||curC();if(!c||!c.cfg||!c.cfg.dm)return null;const m=MEMO.find(x=>x.id===c.cfg.dm);return m?{n:m.t,la:m.la,lo:m.lo,id:m.id}:null}
+const hrMemoNear=p=>MEMO.map(m=>({m,d:p?Math.hypot(m.x-p.x,m.y-p.y):0})).sort((a,b)=>a.d-b.d);
+/* 行き先が決まっていないとき: メモを近い順に並べて聞き、選んだものをこのコースの行き先として覚える */
+function hrAskDest(s,cb){const c=curC(),p=s!=null?ptAt(s):pos;const L=hrMemoNear(p).slice(0,8);
+ if(!L.length){$('msg').textContent='行き先にするメモがありません。地図を長押しして「メモを追加」で場所を登録してください';return}
+ hqAsk('どこへ行きますか?','選んだ場所を、このコースの行き先として覚えます',L.map(o=>[o.m.t+(p?'('+fm(o.d)+')':''),()=>{c.cfg={...c.cfg,dm:o.m.id};saveIdx();vis('hq',0);hpRender();cb()}]).concat([['やめる',()=>vis('hq',0)]]))}
 /* ===== ルートの計算(ORS) ===== */
 function hrErr(st,m){const e=new Error(st===401||st===403?'キーが違うか、今日の回数を使い切りました':st===429?'1分あたりの回数を超えました。少し待ってください':/2010|could not find/i.test(m)?'近くに車の通れる道が見つかりません':/2009|route could not be found/i.test(m)?'ルートが見つかりません':'計算できませんでした('+st+(m?' '+m:'')+')');e.http=st;return e}
 async function orsRoute(a,b){const key=hrKey();if(!key)throw new Error('ルート計算のキーが入っていません(メニュー → 設定)');
@@ -76,18 +73,24 @@ function hrTrack(B,x,y){let m={d:1e9,s:0};const P=B.P;for(let i=1;i<P.length;i++
 /* ===== 定刻への反映(案ア) =====
    いつもの入り方(コース設定の昼ナビ地点)の行き・戻りのルートが保存してあれば、その時間を昼の休憩に足す(毎日同じ表)。
    ほかの地点から昼ナビに入った日は、その日のルートの時間で午後の定刻だけ引き直す(倍率kは変えない) */
-function hiruPlan(rs){const c=curC();if(!hrOn||!c)return{tr:0,ov:null};const sp=hrSpot(c);let tr=0;
- if(sp&&rs!=null){const e=hrPt(rs),g=hrC(hrK(e,sp)),b=hrC(hrK(sp,e));if(g&&b)tr=g.sec+b.sec}
- const o=LS.get('cn_hday'),ov=o&&o.d===dkey()&&o.cid===c.id&&(rs==null||Math.abs(o.s-rs)>300)?o:null;return{tr,ov}}
+function hiruPlan(rs){const c=curC();if(!hrOn||!c)return{g:0,b:0,ov:null};const sp=hrSpot(c);let g=0,b=0;
+ if(sp&&rs!=null){const e=hrPt(rs),G=hrC(hrK(e,sp)),B=hrC(hrK(sp,e));if(G&&B){g=G.sec;b=B.sec}}
+ const o=LS.get('cn_hday'),ov=o&&o.d===dkey()&&o.cid===c.id&&(rs==null||Math.abs(o.s-rs)>300)?o:null;return{g,b,ov}}
 
 /* ===== 昼ナビを始める ===== how: pass=昼ナビ地点を通った / pause=⏸ / press=地図の長押し */
 function hiruStart(s,how,n){if(sim)return;if(s==null){$('msg').textContent='コース上の位置がまだ分かりません(コースに乗ってから、または地図の長押しで地点を選んで)';return}
- const c=curC(),sp=hrSpot(c);if(!sp){$('msg').textContent='このコースの昼ナビの行き先が決まっていません(メニュー → コース → 昼ナビ)';return}
+ const c=curC();if(!c)return;
+ const dest=()=>{if(hrSpot(c))hrGo(s,how,n);else hrAskDest(s,()=>hrGo(s,how,n))};
+ /* 昼ナビ開始地点が未定なら、近くの橋・樋門の通過を「いつもの昼ナビ開始地点」にするか聞く */
+ const nr=!c.cfg.rest?RC.reduce((a,o)=>!a||Math.abs(o.s-s)<Math.abs(a.s-s)?o:a,null):null;
+ if(nr&&Math.abs(nr.s-s)<=300)hqAsk('ここをいつもの昼ナビ開始地点にしますか?',nr.n+' '+nr.i+'回目',[['はい',()=>{c.cfg={...c.cfg,rest:nr.key};saveIdx();fillRest();vis('hq',0);dest()},1],['今回だけ',()=>{vis('hq',0);dest()}]]);
+ else dest()}
+function hrGo(s,how,n){const c=curC(),sp=hrSpot(c);if(!sp)return;
  if(resting)clearRest();setProg(s);asked=true;saveProg(true);LS.set('cn_hdone',dkey());hrRun=null;hrRunNo=false;hrOffN=0;hrStopAsk=0;
  startRest(s,'rest',true);const u=hpUsual(),e=hrPt(u&&Math.abs(u.s-s)<=300?u.s:s); // いつもの入り方の近く(前後300m)なら、保存してあるいつものルートを使う
  RST.h={ph:'go',dst:sp,e,s,t0:Date.now(),kg:hrK(e,sp),kb:hrK(sp,e),off:false,err:''};LS.set('cn_rest',RST);
- const nm=n||nearName(s);hlog('昼ナビ開始(行き) '+(how==='pass'?'昼ナビ地点を通過':how==='pause'?'⏸から':'地図の長押しから')+'・'+nm+' → '+sp.n,pos);
- $('msg').textContent='昼ナビ: '+sp.n+' へ';showRB(false);vis('stc',0);if(sel)closeSel();hrPrep(nm);render()}
+ const nm=n||nearName(s);hlog('昼ナビ開始(行き) '+(how==='pass'?'昼ナビ開始地点を通過':how==='pause'?'⏸から':'地図の長押しから')+'・'+nm+' → '+sp.n,pos);
+ $('msg').textContent='昼ナビ: '+sp.n+' へ';showRB(false);vis('stc',0);if(sel)closeSel();updPlan();hrPrep(nm);render()}
 const nearName=s=>{let b=null;for(const w of WP)if(!b||Math.abs(w.s-s)<Math.abs(b.s-s))b=w;return b&&Math.abs(b.s-s)<300?b.n:(s/1000).toFixed(1)+' km地点'};
 /* 行き・戻りのルートを用意(保存してあればすぐ)。ほかの地点から入った日は、その日の定刻の引き直しに使う */
 async function hrPrep(nm){const h=RST&&RST.h;if(!h)return;const sp=h.dst,e=h.e;h.err='';
@@ -95,7 +98,7 @@ async function hrPrep(nm){const h=RST&&RST.h;if(!h)return;const sp=h.dst,e=h.e;h
  try{await hrGet(e,sp,nm+' → '+sp.n)}catch(x){if(RST&&RST.h===h){h.err=x.message||'計算できませんでした';LS.set('cn_rest',RST)}}
  try{await hrGet(sp,e,sp.n+' → '+nm)}catch(x){}
  const gg=hrC(h.kg),bb=hrC(h.kb),c=curC(),u=RC.find(o=>o.key===$('c_rp').value);
- if(gg&&bb&&c&&(!u||Math.abs(u.s-h.s)>300)){LS.set('cn_hday',{d:dkey(),cid:c.id,s:h.s,tr:gg.sec+bb.sec,n:nm});hlog('この日の午後の定刻を引き直し(行き帰り '+hrMin(gg.sec+bb.sec)+')')}
+ if(gg&&bb&&c&&(!u||Math.abs(u.s-h.s)>300)){LS.set('cn_hday',{d:dkey(),cid:c.id,s:h.s,g:gg.sec,b:bb.sec,n:nm});hlog('この日の午後の定刻を引き直し(行き帰り '+hrMin(gg.sec+bb.sec)+')')}
  else LS.del('cn_hday');
  updPlan();render()}
 async function hrRetry(){const h=RST&&RST.h;if(!h||hrBusy)return;hrBusy=true;$('hrM').textContent='計算しています…';
@@ -113,8 +116,8 @@ function hiruPos(x,y){const h=RST.h,R0=hrC(h.ph==='back'?h.kb:h.kg),B=R0&&h.ph!=
  if(h.ph==='back')hrCourseRun(x,y,p);
  restWatch(x,y);if(!resting){hlog('コースに復帰(入った地点から前後300m以内)',p);hrRun=null;vis('hq',0)}}
 function hrStay(why,p){const h=RST.h;h.ph='stay';h.ta=Date.now();h.off=false;hrOffN=0;LS.set('cn_rest',RST);
- hlog(why+' → 休憩開始('+(HD.at||'12:00')+'より'+hrDiff(nowS()-plan0())+')',p||pos);vis('hq',0);render()}
-const plan0=()=>hm(HD.at||'12:00');
+ const t0=plan0();hlog(why+' → 休憩開始'+(t0!=null?'('+fHM(t0)+'より'+hrDiff(nowS()-t0)+')':''),p||pos);vis('hq',0);render()}
+const plan0=()=>PL&&PL.lun?PL.ls:null; // 行きの到着の目標＝昼休憩の始まり
 const nowS=()=>{const n=new Date();return n.getHours()*3600+n.getMinutes()*60+n.getSeconds()};
 function hrDiff(d){d=((d%86400)+86400+43200)%86400-43200;const m=Math.round(Math.abs(d)/60);return m===0?'ちょうど':m+'分'+(d>0?'遅れ':'早い')}
 function hrBack(why){const h=RST&&RST.h;if(!h)return;h.ph='back';h.tb=Date.now();h.off=false;hrOffN=0;hrRun=null;hrRunNo=false;LS.set('cn_rest',RST);
@@ -169,7 +172,7 @@ function hiruRender(){const h=RST&&RST.h;if(!h||!isRest())return false;
  $('hrRL').textContent='残り';$('hrR').innerHTML=rem==null?'--':rem<1000?Math.round(rem)+'<small> m</small>':(rem/1000).toFixed(1)+'<small> km</small>';
  $('hrEL').textContent=back?'コース復帰':'到着予想';const eta=rt==null?null:ns+rt;$('hrE').textContent=eta==null?'--:--':fHM(eta);
  const tgt=back?depart(h.s):plan0();let df='';
- if(eta!=null&&tgt!=null){const d=((eta-tgt)%86400+86400+43200)%86400-43200,m=Math.round(Math.abs(d)/60);df=(back?'再開後の予定より ':(HD.at||'12:00')+'より ')+(m===0?'ちょうど':m+'分'+(d>0?'遅れ':'早い'));$('hrF').style.color=m===0?'var(--ok)':d>0?'var(--bad)':'var(--early)'}
+ if(eta!=null&&tgt!=null){const d=((eta-tgt)%86400+86400+43200)%86400-43200,m=Math.round(Math.abs(d)/60);df=(back?'再開後の予定より ':fHM(tgt)+'より ')+(m===0?'ちょうど':m+'分'+(d>0?'遅れ':'早い'));$('hrF').style.color=m===0?'var(--ok)':d>0?'var(--bad)':'var(--early)'}
  $('hrF').textContent=df;
  vis('hrB',0);vis('hrG',1);G.textContent='Googleマップ';
  const msg=h.off?'ルート外(目的地の向きへ)':!R0?(h.err?'ルートなし: '+h.err:'ルートを用意しています…'):'';$('hrM').textContent=msg;vis('hrRc',!!(h.off||!R0)&&!!hrKey());
@@ -197,15 +200,15 @@ function hiruDraw(g,P,inV){let L=[];const h=RST&&RST.h&&isRest()?RST.h:null;
 
 /* ===== コースの設定の「昼ナビ」(行き先・ルートの下見・定刻への反映) ===== */
 function hpUsual(){const u=RC.find(o=>o.key===$('c_rp').value);return u?{s:u.s,n:u.n+' '+u.i+'回目'}:null}
-function hpRender(){const box=$('hrSet');if(!box)return;const c=curC();vis('hrSet',!!c&&hrOn);vis('hrOffN',!hrOn);if(!c||!hrOn)return;
- const sel=$('hdS'),sp=hrSpot(c),cf=c.cfg||{};sel.innerHTML='';const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
- add('','(選んでください)');HD.spots.forEach(o=>add(o.n,o.n));if(cf.hd)add(cf.hd.n,cf.hd.n+'(地図で選んだ場所)');sel.value=sp?sp.n:'';
- const u=hpUsual();$('hdI').textContent='入る地点: '+(u?u.n:'(上の「昼ナビ地点」を選んでください)')+'。行き先は地図の長押し →「昼ナビの行き先に」でも決められます';
+function hpRender(){const box=$('hrSet');if(!box)return;const c=curC();vis('hrSetW',!!c&&hrOn);if(!c||!hrOn)return;
+ const sel=$('hdS'),sp=hrSpot(c),u=hpUsual();sel.innerHTML='';const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
+ add('','(未定)');const P0=u?ptAt(u.s):null;for(const o of hrMemoNear(P0))add(o.m.id,o.m.t+(P0?'('+fm(o.d)+')':''));sel.value=sp?sp.id:'';
+ $('hdI').textContent=(u?'入る地点: '+u.n:'入る地点: 上の「昼ナビ開始地点」を選んでください')+'。行き先はメモから選びます(地図の長押し →「メモを追加」で増やせます)';
  const g=sp&&u?hrC(hrK(hrPt(u.s),sp)):null,b=sp&&u?hrC(hrK(sp,hrPt(u.s))):null;
- const f=o=>o?(o.km).toFixed(1)+' km '+hrMin(o.sec):'未計算',fd=o=>o?(o.dk>=10?'うち道までのつなぎ '+fm(o.dk):'')+'':'';
+ const f=o=>o?(o.km).toFixed(1)+' km '+hrMin(o.sec):'未計算',fd=o=>o&&o.dk>=10?'うち道までのつなぎ '+fm(o.dk):'';
  $('hpG').textContent=f(g);$('hpGd').textContent=fd(g);$('hpB').textContent=f(b);$('hpBd').textContent=fd(b);
- const lu=Math.max(0,+$('c_lu').value||0);
- $('hpP').textContent=g&&b?'定刻への反映: 昼に使う時間 '+(lu+Math.round((g.sec+b.sec)/60))+'分(休憩'+lu+'＋行き'+Math.round(g.sec/60)+'＋戻り'+Math.round(b.sec/60)+')。ルートがないときは休憩'+lu+'分だけ':'定刻への反映: ルートを計算すると、行き帰りの時間が昼の休憩'+lu+'分に足されます(今は'+lu+'分だけ)';
+ $('hpP').textContent=PL&&PL.mode==='pt'?'定刻への反映: コースを出る '+fHM(PL.dm)+'(昼休憩 '+fHM(PL.ls)+' − 行き '+Math.round(PL.g/60)+'分)・コース再開 '+fHM(PL.ra)+'(昼休憩の終わり '+fHM(PL.le)+' ＋ 戻り '+Math.round(PL.b/60)+'分)'
+  :PL&&!PL.lun?'定刻への反映: このダイヤは昼休憩なし':'定刻への反映: 昼ナビ開始地点を選ぶと、昼休憩の時刻に合わせて定刻を計算します';
  $('hpS').innerHTML=g&&b?'<span style="color:var(--ok)">✓ 保存済み '+md(g.d)+' '+npHM(g.t)+'(電波なしでも使える)</span>':'';
  $('hpC').textContent=g&&b?'ルートを計算し直す':'ルートを計算する';
  const usK=new Set(g&&b?[g.k,b.k]:[]),others=Object.values(hrAll()).filter(o=>o.cid===c.id&&!usK.has(o.k)).sort((x,y)=>y.t-x.t);
@@ -213,11 +216,11 @@ function hpRender(){const box=$('hrSet');if(!box)return;const c=curC();vis('hrSe
  for(const o of others){const d=document.createElement('div');d.className='crow';const nb=document.createElement('b');nb.textContent=o.lab||'(名前なし)';const i=document.createElement('div');i.className='lab';i.textContent=md(o.d)+'・'+o.km.toFixed(1)+' km・'+hrMin(o.sec);
   const cb=document.createElement('div');cb.className='cb';const B=(t,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=t;x.onclick=fn;cb.appendChild(x)};
   B('地図で見る',()=>hvShow(o,null,o.b,o.a));B('消す',()=>{const a=hrAll();delete a[o.k];LS.set('cn_hr',a);HRM.delete(o.k);hpRender();updPlan()});d.append(nb,i,cb);L.appendChild(d)}}
-$('hdS').onchange=()=>{const c=curC();if(!c)return;c.cfg={...c.cfg,hdn:$('hdS').value};saveIdx();hpRender();updPlan();render()};
-$('hpC').onclick=async()=>{const c=curC(),sp=hrSpot(c),u=hpUsual(),m=$('hpM');if(!sp||!u){m.textContent='行き先と昼ナビ地点を選んでください';return}if(hrBusy)return;hrBusy=true;m.textContent='計算しています…';
+$('hdS').onchange=()=>{const c=curC();if(!c)return;c.cfg={...c.cfg,dm:$('hdS').value};saveIdx();hpRender();updPlan();render()};
+$('hpC').onclick=async()=>{const c=curC(),sp=hrSpot(c),u=hpUsual(),m=$('hpM');if(!sp||!u){m.textContent='昼ナビ開始地点と行き先を選んでください';return}if(hrBusy)return;hrBusy=true;m.textContent='計算しています…';
  const e=hrPt(u.s);let ok=0;try{await hrGet(e,sp,u.n+' → '+sp.n,true);ok++;await hrGet(sp,e,sp.n+' → '+u.n,true);ok++;m.textContent='計算して保存しました'}catch(x){m.textContent=(ok?'戻り':'行き')+'を計算できませんでした: '+(x.message||x)}
  hrBusy=false;hpRender();updPlan();render()};
-$('hpV').onclick=()=>{const c=curC(),sp=hrSpot(c),u=hpUsual();if(!sp||!u){$('hpM').textContent='行き先と昼ナビ地点を選んでください';return}const e=hrPt(u.s),g=hrC(hrK(e,sp)),b=hrC(hrK(sp,e));
+$('hpV').onclick=()=>{const c=curC(),sp=hrSpot(c),u=hpUsual();if(!sp||!u){$('hpM').textContent='昼ナビ開始地点と行き先を選んでください';return}const e=hrPt(u.s),g=hrC(hrK(e,sp)),b=hrC(hrK(sp,e));
  if(!g&&!b){$('hpM').textContent='先に「ルートを計算する」を押してください';return}hvShow(g,b,sp,e)};
 /* ルートを大きな地図で見る(下見) */
 function hvShow(go,back,spot,entry){HV={go,back,spot,entry};mnClose();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
@@ -227,8 +230,8 @@ function hvShow(go,back,spot,entry){HV={go,back,spot,entry};mnClose();let x0=1e9
  hqAsk('昼ナビのルート(下見)',(B?'行き '+fm(B.L)+' '+hrMin(B.Tt):'')+(Bb?(B?'・':'')+'戻り(破線) '+fm(Bb.L)+' '+hrMin(Bb.Tt):'')+'。点線は道までのつなぎ(20km/h)',[['閉じる',()=>{HV=null;vis('hq',0);hold=false;lastTouch=Date.now();render()},1]],'pv');render()}
 
 /* ===== 設定タブ(スイッチ・キー・記録) ===== */
-function hkRender(){const k=hrKey();$('hkS').textContent=k?'保存済み: ●●●●●●'+k.slice(-4):'まだ入っていません';$('hron').checked=hrOn;vis('hlogW',dbg)}
-$('hron').onchange=()=>{hrOn=$('hron').checked;LS.set('cn_hron',hrOn);if(!hrOn&&RST&&RST.h){/* 昼ナビ中に切ったら、ふつうの休憩として続ける */delete RST.h;LS.set('cn_rest',RST);vis('hq',0)}HV=null;hpRender();updPlan();render()};
+function hkRender(){const k=hrKey();$('hkS').textContent=k?'保存済み: ●●●●●●'+k.slice(-4):'まだ入っていません';$('hron').checked=hrOn;vis('hkW',hrOn);vis('hlogW',dbg&&hrOn)}
+$('hron').onchange=()=>{hrOn=$('hron').checked;LS.set('cn_hron',hrOn);if(!hrOn&&RST&&RST.h){/* 昼ナビ中に切ったら、ふつうの休憩として続ける */delete RST.h;LS.set('cn_rest',RST);vis('hq',0)}HV=null;hkRender();if(typeof diaRender==='function')diaRender();hpRender();updPlan();render()};
 $('hkSv').onclick=()=>{const v=$('hkI').value.trim();if(!v){$('hkM').textContent='キーを貼り付けてから保存してください';return}LS.set('cn_orskey',v);$('hkI').value='';$('hkM').textContent='保存しました。「接続テスト」で確かめられます';hkRender()};
 $('hkDel').onclick=()=>{if(!hrKey()||!confirm('ルート計算のキーを消しますか?'))return;LS.del('cn_orskey');$('hkM').textContent='消しました';hkRender()};
 $('hkT').onclick=async()=>{const m=$('hkM');if(!hrKey()){m.textContent='先にキーを保存してください';return}m.textContent='テストしています…';
@@ -247,6 +250,4 @@ $('hlC').onclick=()=>{const L=hrLogV==='cur'?LS.get('cn_hlog'):LS.get('cn_hlog_p
 function hiruReset(){LS.del('cn_hday');LS.del('cn_hdone');HV=null;vis('hq',0);hrRun=null}
 
 /* ===== 起動 ===== */
-(async()=>{try{const r=await fetch('data/hiru.json',{cache:'no-cache'});if(r.ok){const j=await r.json();HD={at:j.at||'12:00',spots:(j.spots||[]).filter(o=>isFinite(o.la)&&isFinite(o.lo)),courses:j.courses||{}}}}catch(e){}
- hkRender();hpRender();updPlan();render()})();
-hkRender();hpRender();updPlan();render();
+if(typeof diaRender==='function')diaRender();hkRender();hpRender();updPlan();render();

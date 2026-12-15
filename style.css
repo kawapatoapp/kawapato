@@ -255,3 +255,8 @@ body.mapfull .mnb#mnB{visibility:hidden}
 .hrg b{font-size:18px}
 .hlr{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .chip{white-space:nowrap}
+/* β0.36 ダイヤ */
+.trow{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
+.trow>span:first-child{width:4em;font-weight:700}
+.trow input{width:6.6em}
+.trow input:disabled,#c_rp:disabled{opacity:.6}

@@ -1,20 +1,25 @@
 const $=id=>document.getElementById(id);
-const VER='β0.35 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.36 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
-/* ===== コースごとの初期値(勤務時間・いつもの昼休み地点) =====
-   開始＝公式の始業8:30＋朝の車両整備30分＝9:00(事務所発)。終了＝公式の終業の45分前(夕方の車両整備30分＋実際は15分早く着く)。
-   公式の終業: 夏A17:00 B17:15 C17:15 D16:30/冬A14:45 B15:15 C15:00 D13:30/目的別は夏冬とも15:15
-   昼休み地点は [橋・樋門の名前, 何回目の通過]。通過は①②⑤(巡視・徒歩)の線で通った回だけ数える(③④の移動では数えない)。
-   冬の昼休み地点は未定のため、夏と同じ地点を仮に入れている */
-const DEFS={A:{st:'09:00',en:'16:15',enW:'14:00',rest:['東10丁目橋(市)',2]},
- B:{st:'09:00',en:'16:30',enW:'14:30',rest:['開勇橋(道)',2]},
- C:{st:'09:00',en:'16:30',enW:'14:15',rest:['2枚橋(道)',2]},
- D:{st:'09:00',en:'15:45',enW:'12:45',rest:['月形大橋(道)',1]}};
-const MOKU={st:'09:00',en:'14:30'}; // 目的別巡視(目的1〜4)。昼休み地点は未定
-const CFG_V=2; // 初期値の版。数字を上げると、更新後に一度だけ全コースの時刻の設定を初期値に置き換える
-const LUNCH=60;          // 昼休みの初期値(分)。会社規定で見せるときは45に変える
+/* ===== ダイヤ(β0.36) =====
+   コースごとの時刻は2組: 規定(公式・変更不可。調書から自動で出す)と運行(変更可)。どちらを使うかは設定タブで選ぶ(最初は規定)。
+   業務の時刻は、事務所を出る〜着く時刻(朝・夕の車両整備30分ずつは除く)。開始はどちらも9:00。
+   終わり: 規定=公式の終業−30分、運行=公式の終業−45分(実際は15分早く着く)。
+   昼休憩: 規定12:15〜13:00、運行12:00〜13:00。業務の時間に収まらないときは「なし」。
+   冬Dは、規定は事務所で昼休憩(コースは12:15着)、運行は昼休憩を取らずに12:00着。
+   昼の地点(昼ナビ開始地点)の初期値は持たない(コースの設定で選ぶ) */
+const OFFI={A:['17:00','14:45'],B:['17:15','15:15'],C:['17:15','15:00'],D:['16:30','13:30']},MOKU_END='15:15',ST0='09:00'; // 公式の終業[夏,冬]・目的別
+const CFG_V=3; // 初期値の版。数字を上げると、更新後に一度だけ全コースの設定を初期値に置き換える
+const tAdd=(t,m)=>{const v=hm(t)/60+m;return f2(Math.floor(v/60))+':'+f2(v%60)};
+function diaDef(src,name,kd){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src||''),L=m&&m[1].toUpperCase(),win=!!(m&&/winter/i.test(m[2]));
+ const off=L&&OFFI[L]?OFFI[L][win?1:0]:(/目的/.test((name||'')+(src||''))?MOKU_END:null);if(!off)return{st:ST0,en:'',ls:'',le:''};
+ if(L==='D'&&win)return{st:ST0,en:kd==='k'?'12:15':'12:00',ls:'',le:''};
+ const en=tAdd(off,kd==='k'?-30:-45),ls=kd==='k'?'12:15':'12:00',le='13:00';
+ return hm(ls)>=hm(ST0)&&hm(le)<=hm(en)?{st:ST0,en,ls,le}:{st:ST0,en,ls:'',le:''}}
+const diaK=()=>LS.get('cn_dia')==='u'?'u':'k'; // k=規定 u=運行
+function curDia(){const c=curC();if(!c)return null;return diaK()==='k'?diaDef(c.src,c.name,'k'):(c.cfg&&c.cfg.u)||diaDef(c.src,c.name,'u')}
 const COUNT_CL=[1,2,5];  // 通過回数を数える線の区分
 const REST_R=80;         // 昼休み地点の通過判定の範囲(m)。橋は名前で自動的に広げる(下の rMul)
 const WP_R=100,WP_FAR=300; // 次のポイント: 線から100m以内を通過とみなす/通らない点は300m以内なら最寄りに置く
@@ -84,25 +89,36 @@ function buildPts(){WP=[];RC=[];DBR=[];
  fillRest();updPlan()}
 function fillRest(){const sel=$('c_rp'),c=curC(),want=c&&c.cfg?c.cfg.rest||'':'';sel.innerHTML='';
  const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
- add('','(選んでください)');RC.forEach(r=>add(r.key,r.n+' '+r.i+'回目 ('+(r.s/1000).toFixed(1)+' km)'));
+ add('','(未定)');RC.forEach(r=>add(r.key,r.n+' '+r.i+'回目 ('+(r.s/1000).toFixed(1)+' km)'));
  sel.value=RC.some(r=>r.key===want)?want:''}
 
-/* ===== 定刻(案B) =====
-   速度どおりの時間 TB を、(終了−開始−昼休み)に収まるよう倍率kで一律にのばす(徒歩も含む)。kは1日通して1つ */
-const ids=['c_st','c_en','c_lu','c_rp'];
-const hm=v=>{const[a,b]=(v||'0:0').split(':');return a*3600+b*60};
-function updPlan(){const c=curC(),st=$('c_st').value,en=$('c_en').value,lu=Math.max(0,+$('c_lu').value||0)*60,key=$('c_rp').value,r=RC.find(o=>o.key===key);
+/* ===== 定刻(β0.36: 案2) =====
+   昼の地点があるとき: 午前は、昼休憩の始まりに行き先に着くように(コースを出る時刻＝昼休憩の始まり−行きの時間)倍率k1でのばす。
+   午後は、昼休憩の終わり＋戻りの時間にコースを再開し、業務の終わりに事務所に着くように倍率k2でのばす。
+   昼の地点がない・間に合わない設定のときは、昼休憩の長さだけ引いて1つの倍率kでのばす。昼休憩なしなら業務の時間いっぱい */
+const ids=['c_st','c_en','c_ls','c_le','c_ln','c_rp'];
+function hm(v){const[a,b]=(v||'0:0').split(':');return a*3600+b*60}
+function updPlan(){const D=curDia(),key=$('c_rp').value,r=RC.find(o=>o.key===key);
  PL=null;RSP=null;const w=[];
- if(segs.length){
-  if(!r){const want=c&&c.cfg?c.cfg.rest:'';w.push(want?'いつもの昼休み地点('+want.replace('#',' ')+'回目)が見つかりません。時刻の設定で選んでください':'昼休み地点が未選択です(昼休みなしで計算)')}
-  if(!st||!en)w.push('時刻の設定で、開始・終了の時刻を入れてください');
-  else{const S=hm(st),E=hm(en),rs=r?r.s:null,hx=typeof hiruPlan==='function'?hiruPlan(rs):{tr:0,ov:null},use=E-S-(rs!=null?lu+hx.tr:0); // β0.35: 昼ナビの行き帰りの時間を昼の休憩に足す(いつもの入り方のルートがあるとき)
-   if(use<=0)w.push('終了時刻が早すぎます');else{PL={st:S,en:E,lu:lu+hx.tr,lu0:lu,tr:hx.tr,rs,k:use/TB,use};
-    if(hx.ov){PL.rs=hx.ov.s;PL.lu=lu+hx.ov.tr;PL.ov=1} // ほかの地点から昼ナビに入った日は、午後の定刻だけその日のルートで引き直す(kはそのまま)
-    if(PL.rs!=null)RSP={...ptAt(PL.rs),n:hx.ov?hx.ov.n||'':r.n}}}}
+ if(segs.length&&D){
+  if(!D.st||!D.en)w.push('コースの設定で、業務の時刻を入れてください');
+  else{const S=hm(D.st),E=hm(D.en),lun=!!(D.ls&&D.le),A=lun?hm(D.ls):null,B=lun?hm(D.le):null,rs=r?r.s:null,
+   hx=typeof hiruPlan==='function'?hiruPlan(rs):{g:0,b:0,ov:null};
+   if(E<=S)w.push('業務の終わりが早すぎます');
+   else if(lun&&(A<S||B>E||B<=A))w.push('昼休憩が業務の時間に収まっていません');
+   else{const P={st:S,en:E,ls:A,le:B,lun,mode:'none',k:(E-S)/TB,rs:null};
+    if(lun){P.mode='len';P.k=(E-S-(B-A))/TB;
+     if(rs!=null){const t0=tbAt(rs),dm=A-hx.g,ra=B+hx.b,k1=t0>0?(dm-S)/t0:0,k2=TB-t0>0?(E-ra)/(TB-t0):0;
+      if(k1>0&&k2>0)Object.assign(P,{mode:'pt',rs,k1,k2,dm,ra,g:hx.g,b:hx.b});else w.push('昼休憩の時刻までに昼の地点へ着けない設定です(昼休憩の長さだけ引いて計算)')}
+     if(hx.ov){const s0=hx.ov.s,t0=tbAt(s0),ra=B+hx.ov.b,k2=TB-t0>0?(E-ra)/(TB-t0):0;if(k2>0)P.ov={s:s0,ra,k2,n:hx.ov.n||''}}} // ほかの地点から昼ナビに入った日は、午後だけその日のルートで引き直す
+    if(P.k<=0&&P.mode!=='pt')w.push('業務の時間が足りません');else PL=P;
+    const rp=PL?(PL.ov?PL.ov.s:PL.rs):null;if(rp!=null)RSP={...ptAt(rp),n:PL.ov?PL.ov.n:(r?r.n:'')}}}}
  $('warn').textContent=w.join(' / ');dbgInfo();if(typeof hpRender==='function')hpRender()}
-function plan(s){return PL?PL.st+tbAt(s)*PL.k+(PL.rs!=null&&s>PL.rs+1?PL.lu:0):null}
-function depart(s){if(!PL)return null;if(PL.rs!=null&&Math.abs(s-PL.rs)<300)return PL.st+tbAt(PL.rs)*PL.k+PL.lu;return plan(s)} // 休憩明けに出発すべき時刻
+function plan(s){if(!PL)return null;const t=tbAt(s);
+ if(PL.ov&&s>PL.ov.s+1)return PL.ov.ra+(t-tbAt(PL.ov.s))*PL.ov.k2;
+ if(PL.mode==='pt')return s>PL.rs+1?PL.ra+(t-tbAt(PL.rs))*PL.k2:PL.st+t*PL.k1;
+ return PL.st+t*PL.k}
+function depart(s){if(!PL)return null;if(PL.ov&&Math.abs(s-PL.ov.s)<300)return PL.ov.ra;if(PL.mode==='pt'&&Math.abs(s-PL.rs)<300)return PL.ra;return plan(s)} // 休憩明けにコースを再開すべき時刻
 
 const f2=n=>String(n).padStart(2,'0'),fHM=t=>t==null?'--:--':f2(Math.floor(t/3600)%24)+':'+f2(Math.floor(t%3600/60)),fMS=t=>Math.floor(t/60)+':'+f2(Math.round(t%60));
 const fDur=t=>{t=Math.max(0,Math.floor(t));return t>=3600?Math.floor(t/3600)+':'+f2(Math.floor(t%3600/60))+':'+f2(t%60):Math.floor(t/60)+':'+f2(t%60)};
@@ -427,13 +443,12 @@ function pick(o,move=true){if(memoSel){memoSel=null;vis('mm',0)}const C=center()
  /* コースが通る地点なら「ここから再開」「ここから昼休み」を出す(往復で2回通るなら何回目かを選ぶ) */
  const v=sim?[]:passesAt(o),sv=$('ssV');sv.innerHTML='';v.forEach((s1,i)=>{const op=document.createElement('option');op.value=s1;op.textContent=(v.length>1?(i+1)+'回目の通過 ':'')+'('+(s1/1000).toFixed(1)+' km・定刻 '+fHM(plan(s1))+')';sv.appendChild(op)});
  if(v.length&&lastS!=null){let b=0;v.forEach((s1,i)=>{if(Math.abs(s1-lastS)<Math.abs(v[b]-lastS))b=i});sv.selectedIndex=b} // 今の位置に近い回を最初に選んでおく
- $('ssL').textContent=hrOnF()?'ここから昼ナビ':'ここから昼休み';vis('ssH',hrOnF()&&!sim);
+ $('ssL').textContent=hrOnF()?'ここから昼ナビ':'ここから昼休み';
  vis('ssC',v.length>0);$('ss').classList.toggle('wrap',v.length>0);render()}
 function closeSel(){sel=null;hold=false;lastTouch=Date.now();vis('ss',0);vis('ssC',0);render()}
 $('ssX').onclick=closeSel;
 $('ssR').onclick=()=>{if(sel&&$('ssV').value!=='')resumeAt(+$('ssV').value,sel.n)};
 $('ssL').onclick=()=>{if(sel&&$('ssV').value!==''){if(hrOnF())hiruStart(+$('ssV').value,'press',sel.n);else lunchAt(+$('ssV').value,sel.n)}};
-$('ssH').onclick=()=>{if(sel&&typeof hiruSetDest==='function')hiruSetDest(sel)};
 /* 状態(移動・待機・休憩)の切り替え: 上の丸い表示をタップ */
 /* ⏸ の選択(休憩・待機・記録しない) */
 $('stc').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;vis('stc',0);if(k==='x'||resting||sim)return;if(k==='hiru'){hiruStart(lastS,'pause');return}startRest(null,k)};
@@ -579,9 +594,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* ファイル名からコース名: course_A_summer → A夏 */
 function autoName(src){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src);return m?m[1].toUpperCase()+(m[2].toLowerCase()==='summer'?'夏':'冬'):src}
-function defCfg(src,name){const m=/^course_([A-Za-z0-9]+)_(summer|winter)$/i.exec(src||''),d=m&&DEFS[m[1].toUpperCase()],win=m&&m[2].toLowerCase()==='winter';
- if(!d&&/目的/.test((name||'')+(src||'')))return{st:MOKU.st,en:MOKU.en,lu:String(LUNCH),rest:''};
- return{st:d?d.st:'09:00',en:d?(win&&d.enW?d.enW:d.en):'',lu:String(LUNCH),rest:d?d.rest[0]+'#'+d.rest[1]:''}}
+function defCfg(src,name){return{v:3,u:diaDef(src,name,'u'),rest:'',dm:''}} // 昼の地点・行き先の初期値は持たない
 /* 変換ツール(kawapato-conv)の GeoJSON → 端末に保存する形 */
 function convGeo(gj){const out=[];
  for(const f of (gj&&gj.features)||[]){const g=f.geometry,p=f.properties||{};if(!g||g.type!=='LineString'||!g.coordinates||g.coordinates.length<2)continue;
@@ -608,17 +621,31 @@ async function readPick(f){const out={courses:[],gates:null,offs:null};
  else out.courses.push({src:f.name.replace(/\.[^.]*$/,''),txt:await f.text()});
  return out}
 function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
- if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src,c.name);return true}
-function head(){const c=curC();$('cname').textContent=c?c.name+'('+c.km+' km)':'コースがまだありません';if($('mnCur'))$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':''}
+ if(!c.cfg||Array.isArray(c.cfg)||c.cfg.v!==3)c.cfg=defCfg(o.src,c.name);return true}
+function head(){if(typeof diaRender==='function'&&typeof curDia==='function')try{diaRender()}catch(e){}const c=curC();$('cname').textContent=c?c.name+'('+c.km+' km)':'コースがまだありません';if($('mnCur'))$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':''}
 function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(LS.get('cn_ref_'+c.id)?' <span class="lab">参考：'+LS.get('cn_ref_'+c.id).d+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
 function showList(v){if(v){renderList();if($('menu').classList.contains('hide'))mnOpen('c');else mnShow('c')}else if(!$('menu').classList.contains('hide'))mnClose()} // β0.33: コースの一覧はメニューのコースタブの中。コースを選んだらメニューを閉じて地図に戻る
 function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
  if(!D||D.v!==2){$('msg').textContent=D?'「'+c.name+'」は古い形式です。変換ツールのZIPで読み直してください':'このコースのデータが見つかりません。読み直してください';return false}
  if(resting&&RST&&RST.id!==id)clearRest();
- idx.cur=id;saveIdx();if(!c.cfg||Array.isArray(c.cfg)){c.cfg=defCfg(c.src,c.name);saveIdx()}
- $('c_st').value=c.cfg.st||'';$('c_en').value=c.cfg.en||'';$('c_lu').value=c.cfg.lu||'';
- setCourse(D);vc=null;if(!pos)fitAll();head();showList(false);render();return true}
-ids.forEach(k=>$(k).onchange=()=>{const c=curC();if(c){c.cfg={...c.cfg,st:$('c_st').value,en:$('c_en').value,lu:$('c_lu').value,rest:$('c_rp').value};saveIdx()}updPlan();render()}); // β0.35: 昼ナビの行き先(hd/hdn)は残す
+ idx.cur=id;saveIdx();if(!c.cfg||Array.isArray(c.cfg)||c.cfg.v!==3){c.cfg=defCfg(c.src,c.name);saveIdx()}
+ setCourse(D);diaRender();vc=null;if(!pos)fitAll();head();showList(false);render();return true}
+/* コースの設定(運行ダイヤのときだけ時刻を直せる)。昼休憩を直したら、ほかのコースにも同じ時刻を使うか聞く */
+function diaRender(){const c=curC(),k=diaK(),D=curDia();vis('cfgW',!!c);if(typeof hpRender==='function')hpRender();if(!c||!D)return;
+ $('cfgH').textContent='このコースのダイヤ('+(k==='k'?'規定':'運行')+')';const ro=k==='k';
+ $('c_st').value=D.st||'';$('c_en').value=D.en||'';const ln=!(D.ls&&D.le);$('c_ln').checked=ln;$('c_ls').value=ln?'':D.ls;$('c_le').value=ln?'':D.le;
+ for(const id of['c_st','c_en','c_ls','c_le','c_ln'])$(id).disabled=ro||((id==='c_ls'||id==='c_le')&&ln);
+ $('c_ld').textContent=ln?'':'('+Math.round((hm(D.le)-hm(D.ls))/60)+'分)';
+ $('diaN').textContent=ro?'規定ダイヤは変更できません(設定 → ダイヤ で「運行」にすると直せます)':'';
+ $('rpL').textContent=typeof hiruOn==='function'&&hiruOn()?'昼ナビ開始地点':'昼休憩に入る地点'}
+ids.forEach(id=>$(id).onchange=()=>{const c=curC();if(!c)return;
+ if(id!=='c_rp'&&diaK()==='u'){const u={...(c.cfg.u||diaDef(c.src,c.name,'u'))},was=u.ls+'-'+u.le;u.st=$('c_st').value;u.en=$('c_en').value;
+  if($('c_ln').checked){u.ls='';u.le=''}else if(id==='c_ln'){u.ls='12:00';u.le='13:00'}else{u.ls=$('c_ls').value;u.le=$('c_le').value}
+  c.cfg={...c.cfg,u};
+  if((id==='c_ls'||id==='c_le')&&u.ls&&u.le&&was!==u.ls+'-'+u.le){const o=idx.list.filter(x=>x!==c&&x.cfg&&x.cfg.u&&x.cfg.u.ls&&x.cfg.u.le);
+   if(o.length&&confirm('ほかのコースも昼休憩を '+u.ls+'〜'+u.le+' にしますか?'))o.forEach(x=>{x.cfg={...x.cfg,u:{...x.cfg.u,ls:u.ls,le:u.le}}})}}
+ if(id==='c_rp')c.cfg={...c.cfg,rest:$('c_rp').value};
+ saveIdx();diaRender();updPlan();render()});
 $('csetB').onclick=()=>mnOpen('c');
 $('cadd').onclick=()=>{fmode={t:'add'};$('fl').value='';$('fl').click()};
 $('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id,c=idx.list.find(x=>x.id===id);if(!c)return;
@@ -656,11 +683,12 @@ function dbgInfo(){$('dbgI').classList.toggle('hide',!dbg);if(!dbg)return;if(!se
  const t=[];const f1=m=>(m/1000).toFixed(1);
  t.push('走行 '+f1(T)+' km('+[1,2,3,4,5].map(i=>CN[i]+f1(km[i])).join(' ')+(con?' 仮つなぎ'+f1(con):'')+')');
  t.push('うち線と線の空き '+f1(gap)+' km');t.push('速度どおりの時間 '+fH(TB));
- if(PL){t.push('勤務 '+fHM(PL.st)+'〜'+fHM(PL.en)+(PL.rs!=null?' − 昼 '+Math.round((PL.lu0+PL.tr)/60)+'分(休憩'+PL.lu0/60+'＋行き帰り'+Math.round(PL.tr/60)+')':'')+' ＝ 使える時間 '+fH(PL.use));
-  if(PL.ov)t.push('今日はほかの地点から昼ナビ: 午後は昼 '+Math.round(PL.lu/60)+'分で引き直し');
-  const p=Math.round(Math.abs(1-PL.k)*100);t.push('倍率 k ＝ '+PL.k.toFixed(2)+'(速度どおりより '+p+'% '+(PL.k<1?'速く走る必要あり':'ゆっくりでよい')+')')}
+ if(PL){t.push('業務 '+fHM(PL.st)+'〜'+fHM(PL.en)+'・ダイヤ '+(diaK()==='k'?'規定':'運行')+(PL.lun?'・昼休憩 '+fHM(PL.ls)+'〜'+fHM(PL.le):'・昼休憩なし'));
+  if(PL.mode==='pt')t.push('午前: 倍率 '+PL.k1.toFixed(2)+'・コースを出る '+fHM(PL.dm)+'(行き '+Math.round(PL.g/60)+'分)\n午後: 倍率 '+PL.k2.toFixed(2)+'・コース再開 '+fHM(PL.ra)+'(戻り '+Math.round(PL.b/60)+'分)');
+  else t.push('倍率 k ＝ '+PL.k.toFixed(2)+(PL.mode==='len'?'(昼の地点なし: 昼休憩の長さだけ引く)':''));
+  if(PL.ov)t.push('今日はほかの地点から昼: 午後は '+fHM(PL.ov.ra)+' 再開・倍率 '+PL.ov.k2.toFixed(2))}
  else t.push('定刻: 時刻の設定が足りないため計算していません');
- t.push(RSP?'昼ナビ地点: '+$('c_rp').selectedOptions[0].textContent+'  定刻 '+fHM(PL.st+tbAt(PL.rs)*PL.k)+'着 / '+fHM(depart(PL.rs))+'発':'昼ナビ地点: なし');
+ t.push(RSP?'昼の地点: '+RSP.n+'('+(RSP.s/1000).toFixed(1)+' km)':'昼の地点: なし');
  if(META&&META.total_km)t.push('変換ツールの集計: '+(+META.total_km).toFixed(1)+' km・'+fH(META.total_hours*3600)+'(空きを含まない)');
  t.push('変換ツールの指摘: '+ISS.length+'件(地図に「!」で表示)');
  t.push('通過の判定範囲: 樋門 '+REST_R+'m・橋 '+REST_R*BR_MUL+'m・大橋 '+REST_R*BIG_MUL+'m(次のポイントは '+WP_R+'/'+WP_R*BR_MUL+'/'+WP_R*BIG_MUL+'m、地図に点線の円)');
@@ -670,7 +698,10 @@ let REF=null,refOn=LS.get('cn_refv')!==false;
 $('refv').checked=refOn;$('refv').onchange=()=>{refOn=$('refv').checked;LS.set('cn_refv',refOn);render()};
 const segMap=()=>{for(const b of $('mapseg').children)b.classList.toggle('on',b.dataset.v===MST)};segMap();
 $('mapseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;MST=b.dataset.v;LS.set('cn_map',MST);segMap();render()};
-$('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();if(typeof hkRender==='function'){hkRender();hlRender()}render()};
+$('dbg').checked=dbg;vis('dbgX',dbg);$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);vis('dbgX',dbg);dbgInfo();renderList();if(typeof hkRender==='function'){hkRender();hlRender()}render()};
+/* β0.36: ダイヤの切り替え(規定/運行)。デバッグモードに関係なくいつでも */
+const segDia=()=>{for(const b of $('diaseg').children)b.classList.toggle('on',b.dataset.v===diaK())};segDia();
+$('diaseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;LS.set('cn_dia',b.dataset.v);segDia();diaRender();updPlan();render()};
 
 /* ===== 起動 ===== */
 if(LS.get('cn_cfgv')!==CFG_V){idx.list.forEach(c=>{c.cfg=defCfg(c.src,c.name)});saveIdx();LS.set('cn_cfgv',CFG_V)} // 初期値を直したときは一度だけ全コースを置き換える
@@ -678,7 +709,7 @@ head();if(!(idx.cur&&selectCourse(idx.cur))){if(!idx.list.some(x=>x.v===2&&selec
 (()=>{const r=LS.get('cn_rest'),rd=r&&r.t0?new Date(r.t0):null,rk=rd?rd.getFullYear()+'-'+f2(rd.getMonth()+1)+'-'+f2(rd.getDate()):'';loadProg();
  if(r&&rk===dkey()&&r.id===idx.cur&&segs.length){RST=r;resting=true;if(r.s!=null){lastS=r.s;lastOn=ptAt(r.s)}$('rest').classList.add('on')}else if(r)LS.del('cn_rest')})();
 
-const TV='2026-12-15'; // 規約の版(β0.35: 昼ナビのルート計算で2点の座標を送ることを追記)。変えると全員に再同意の画面が出る
+const TV='2026-12-15b'; // 規約の版(β0.35: ルート計算で2点の座標を送ることを追記。β0.36: 機能の名前を出さない書き方に)。変えると全員に再同意の画面が出る
 function showTerms(ro){$('terms').classList.remove('hide');$('tok').classList.toggle('hide',!!ro);$('tclose').classList.toggle('hide',!ro);$('tx').scrollTop=0}
 $('tok').onclick=()=>{LS.set('cn_terms',TV);$('terms').classList.add('hide');if(working()&&lines.length)startGps()};
 $('tclose').onclick=()=>$('terms').classList.add('hide');
