@@ -184,7 +184,7 @@ $('hrRc').onclick=hrRetry;$('hrB').onclick=()=>hrBack('(ボタン)');
 const hiruFade=()=>!!(HV||(RST&&RST.h&&isRest()&&RST.h.ph!=='stay'));
 function hiruDraw(g,P,inV){let L=[];const h=RST&&RST.h&&isRest()?RST.h:null;
  if(HV)L=[[HV.go,1],[HV.back,0]];else if(h){const go=hrC(h.kg),bk=hrC(h.kb);if(h.ph==='go')L=[[go,1]];else if(h.ph==='back')L=[[bk,1]];else L=[[bk,0]]}
- L=L.filter(x=>x[0]);const dst=HV?HV.spot:h?h.dst:null;if(!L.length&&!dst)return;
+ L=L.filter(x=>x[0]);if(!L.length)return; // β0.37: 行き先は青い旗(メモ)で出すので、四角の印はやめた
  g.lineCap='round';g.lineJoin='round';
  for(const[o,main]of L){const B=hrBuild(o),S=B.P.map(p=>P(p.x,p.y));
   const seg=(gp)=>{g.beginPath();for(let i=1;i<S.length;i++){if(!!B.P[i].g!==gp)continue;g.moveTo(S[i-1][0],S[i-1][1]);g.lineTo(S[i][0],S[i][1])}g.stroke()};
@@ -193,9 +193,7 @@ function hiruDraw(g,P,inV){let L=[];const h=RST&&RST.h&&isRest()?RST.h:null;
   g.setLineDash([2,6]);g.strokeStyle='#fff';g.lineWidth=6;seg(true);g.strokeStyle='#0e7490';g.lineWidth=3;seg(true);g.setLineDash([]);
   if(main){g.strokeStyle='#fff';g.lineWidth=2.5;const st=Math.max(60,R/6);for(let s=st/2;s<B.L;s+=st){const a=hrAt(B,s-6),b=hrAt(B,s+6),m=hrAt(B,s);if(!inV(m.x,m.y))continue;
    const A=P(a.x,a.y),Bq=P(b.x,b.y),M=P(m.x,m.y);g.save();g.translate(M[0],M[1]);g.rotate(Math.atan2(Bq[1]-A[1],Bq[0]-A[0]));g.beginPath();g.moveTo(-3,-4);g.lineTo(2,0);g.lineTo(-3,4);g.stroke();g.restore()}}}
- if(dst){const q=hrXY(dst);if(inV(q.x,q.y)){const p=P(q.x,q.y);g.fillStyle='#0e7490';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.roundRect?g.roundRect(p[0]-11,p[1]-11,22,22,5):g.rect(p[0]-11,p[1]-11,22,22);g.fill();g.stroke();
-  g.fillStyle='#fff';g.font='bold 13px sans-serif';g.textAlign='center';g.fillText('昼',p[0],p[1]+5);g.textAlign='left'}}
- const e=HV?HV.entry:h?h.e:null;if(e){const q=hrXY(e);if(inV(q.x,q.y)){const p=P(q.x,q.y);g.fillStyle='#fff';g.strokeStyle='#0e7490';g.lineWidth=3;g.beginPath();g.arc(p[0],p[1],7,0,7);g.fill();g.stroke()}}
+ const e=HV?HV.entry:null;if(e){const q=hrXY(e);if(inV(q.x,q.y)){const p=P(q.x,q.y);g.fillStyle='#fff';g.strokeStyle='#0e7490';g.lineWidth=3;g.beginPath();g.arc(p[0],p[1],7,0,7);g.fill();g.stroke()}}
  if(L.length){const cv=$('cv'),w=cv.clientWidth;g.font='11px sans-serif';g.textAlign='right';g.lineWidth=3;g.strokeStyle='#fff';g.fillStyle='#333';g.strokeText(ORS_ATTR,w-8,40);g.fillText(ORS_ATTR,w-8,40);g.textAlign='left'}}
 
 /* ===== コースの設定の「昼ナビ」(行き先・ルートの下見・定刻への反映) ===== */

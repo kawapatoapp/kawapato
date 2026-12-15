@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.36 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.37 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -40,7 +40,7 @@ const typeOf=n=>/樋門/.test(n)?'gate':/橋/.test(n)?'bridge':'other',TYN={gate
 /* 大橋案: 大きい橋はポイントが線から離れていることがあるので、通過の判定範囲を名前で広げる。「大橋」×3、ほかの橋×1.5、樋門などはそのまま */
 const BIG_MUL=3,BR_MUL=1.5,rMul=n=>typeOf(n)!=='bridge'?1:/大橋/.test(n)?BIG_MUL:BR_MUL;
 
-let lines=[],segs=[],flat=[],T=1,TB=1,BB=null,WP=[],RC=[],FAR=[],ALLP=[],PL=null,RSP=null,W=[],OFF=[],NOTE=[],ISS=[],META=null,DBR=[];
+let lines=[],segs=[],flat=[],T=1,TB=1,BB=null,WP=[],RC=[],FAR=[],ALLP=[],PL=null,RSP=null,W=[],OFF=[],ISS=[],META=null,DBR=[];
 let nxt=null,turns=[];const TMIN=45,TWIN=25;
 const fm=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
 
@@ -369,9 +369,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  if(R<=800){g.font='11px sans-serif';for(const q of FAR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);lbl([q.n,p[0]+6,p[1]+4],'#6b7280')}g.font='bold 12px sans-serif'}
  for(const q of WP){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y),nx=q===nxt;g.fillStyle=nx?'#0a8a3a':COL[q.t];g.strokeStyle='#fff';g.beginPath();g.arc(p[0],p[1],nx?8:pr,0,7);g.fill();g.lineWidth=2;g.stroke();
   if(R<=800||nx)lbl([q.n,p[0]+9,p[1]+4])}
- if(RSP&&inV(RSP.x,RSP.y)){const p=P(RSP.x,RSP.y);g.fillStyle='#1f6fd1';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(p[0],p[1],11,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText('休',p[0],p[1]+4);g.textAlign='left'}
- for(const q of NOTE){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#facc15';g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(p[0],p[1]-8);g.lineTo(p[0]+8,p[1]);g.lineTo(p[0],p[1]+8);g.lineTo(p[0]-8,p[1]);g.closePath();g.fill();g.stroke();
-  if(R<=800)lbl([q.n,p[0]+11,p[1]+4])}
+ if(RSP&&inV(RSP.x,RSP.y)){const p=P(RSP.x,RSP.y);g.fillStyle='#1f6fd1';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(p[0],p[1],11,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText('昼',p[0],p[1]+4);g.textAlign='left'}
  drawMemo(P,inV,lbl);
  for(const q of OFF){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#111';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.rect(p[0]-7,p[1]-7,14,14);g.fill();g.stroke();lbl([q.n,p[0]+11,p[1]+4])}
  if(dbg&&R<=1600){g.setLineDash([4,4]);g.lineWidth=1.5;for(const q of DBR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.strokeStyle=COL[q.t];g.beginPath();g.arc(p[0],p[1],q.r*k,0,7);g.stroke()}g.setLineDash([])} // 通過の判定範囲
@@ -542,10 +540,10 @@ async function renderTk(){const box=$('tkL');if(!box)return;const t=trkNow();if(
 let MEMO=(LS.get('cn_memo')||[]).map(m=>({...m,x:X(m.lo),y:Y(m.la)})),memoSel=null,memoEd=null,mvM=null,memOn=LS.get('cn_memv')!==false;
 $('memv').checked=memOn;$('memv').onchange=()=>{memOn=$('memv').checked;LS.set('cn_memv',memOn);if(!memOn)closeMemo();render()};
 const memoSave=()=>LS.set('cn_memo',MEMO.map(({id,la,lo,t,m,d})=>({id,la,lo,t,m,d})));
-function drawMemo(P,inV,lbl){if(!memOn&&!mvM)return;const g=$('cv').getContext('2d');for(const q of MEMO){if(q===mvM||!inV(q.x,q.y))continue;const p=P(q.x,q.y),on=q===memoSel,H=on?22:17,F=on?1.3:1;
- g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=5.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();g.strokeStyle='#dc2626';g.lineWidth=2.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();
- g.fillStyle='#dc2626';g.strokeStyle='#fff';g.lineWidth=1.5;g.lineJoin='round';g.beginPath();g.moveTo(p[0]+1,p[1]-H);g.lineTo(p[0]+1+19*F,p[1]-H+5.5*F);g.lineTo(p[0]+1,p[1]-H+11*F);g.closePath();g.fill();g.stroke();
- if(R<=800||on){const t=[...q.t];lbl([(t.length>8?t.slice(0,8).join('')+'…':q.t),p[0]+22*F,p[1]-H+10*F],'#991b1b')}}
+function drawMemo(P,inV,lbl){if(!memOn&&!mvM)return;const cc=curC(),hd=hrOnF()&&cc&&cc.cfg?cc.cfg.dm:null;const g=$('cv').getContext('2d');for(const q of MEMO){if(q===mvM||!inV(q.x,q.y))continue;const p=P(q.x,q.y),on=q===memoSel,H=on?22:17,F=on?1.3:1,C=q.id===hd?'#1f6fd1':'#dc2626'; // β0.37: 今のコースの昼ナビの行き先は青い旗
+ g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=5.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();g.strokeStyle=C;g.lineWidth=2.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();
+ g.fillStyle=C;g.strokeStyle='#fff';g.lineWidth=1.5;g.lineJoin='round';g.beginPath();g.moveTo(p[0]+1,p[1]-H);g.lineTo(p[0]+1+19*F,p[1]-H+5.5*F);g.lineTo(p[0]+1,p[1]-H+11*F);g.closePath();g.fill();g.stroke();
+ if(R<=800||on){const t=[...q.t];lbl([(t.length>8?t.slice(0,8).join('')+'…':q.t),p[0]+22*F,p[1]-H+10*F],q.id===hd?'#1e3a8a':'#991b1b')}}
  if(mvM){const cv=$('cv'),w=cv.clientWidth,h=cv.clientHeight,cx=w/2,cy=h/2; // 動かすモード: 真ん中の十字と、動かしている旗
   g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.moveTo(cx-18,cy);g.lineTo(cx+18,cy);g.moveTo(cx,cy-18);g.lineTo(cx,cy+18);g.stroke();
   g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(cx-18,cy);g.lineTo(cx+18,cy);g.moveTo(cx,cy-18);g.lineTo(cx,cy+18);g.stroke();
