@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.33 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.34 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -30,7 +30,7 @@ const COL={gate:'#f59e0b',bridge:'#8b5cf6',other:'#6b7280',pin:'#e11d48'};
 /* 線の色(基準色): ①巡視10 赤 ②巡視20 黄 ③移動30 青 ④移動40 紫 ⑤徒歩2 緑 */
 const LCOL={1:'#ff0000',2:'#c8c800',3:'#0000ff',4:'#aa0075',5:'#00d000',0:'#0b57d0'};
 const ME_COL='#1e3a8a'; // 現在地の矢印(赤い線と区別するため濃い紺)
-const MAIL=['kawapato-app','gmail.com']; // お問い合わせ先(HTMLには書かず、使うときに組み立てる)
+const MAIL=['kawapatoapp','gmail.com']; // お問い合わせ先(HTMLには書かず、使うときに組み立てる)
 const typeOf=n=>/樋門/.test(n)?'gate':/橋/.test(n)?'bridge':'other',TYN={gate:'樋門',bridge:'橋',other:'その他',pin:'地図で選んだ地点'};
 /* 大橋案: 大きい橋はポイントが線から離れていることがあるので、通過の判定範囲を名前で広げる。「大橋」×3、ほかの橋×1.5、樋門などはそのまま */
 const BIG_MUL=3,BR_MUL=1.5,rMul=n=>typeOf(n)!=='bridge'?1:/大橋/.test(n)?BIG_MUL:BR_MUL;
@@ -458,7 +458,7 @@ const working=()=>{const w=LS.get('cn_work');return!!(w&&w.d===dkey())};
 let mnTab='c';
 function mnShow(t){mnTab=t;for(const b of $('mtabs').children)b.classList.toggle('on',b.dataset.t===t);for(const k of['c','t','m','s'])vis('mp_'+k,k===t);
  if(t==='c'){head();renderList()}
- if(t==='t')renderTk();if(t==='m')renderMemoList();if(t==='s')$('mver').textContent=VER+'　© 2026 kawapato-app'}
+ if(t==='t')renderTk();if(t==='m')renderMemoList();if(t==='s')$('mver').textContent=VER+'　© 2026 kawapatoapp'}
 function mnOpen(t){if(fs)return;vis('menu',1);document.body.classList.add('mnopen');mnShow(t||mnTab)}
 function mnClose(){vis('menu',0);document.body.classList.remove('mnopen');render()}
 $('mnB').onclick=()=>mnOpen();$('mnX').onclick=mnClose;
