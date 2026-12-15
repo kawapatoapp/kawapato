@@ -193,3 +193,35 @@ body.mapfull #mapw #mm{position:fixed;left:8px;right:8px;bottom:calc(140px + env
 #me.hide{display:none}
 #me label{display:block;margin-top:8px}#me input,#me textarea{width:100%;box-sizing:border-box;font-size:17px;margin-top:4px}
 .tkh{display:flex;align-items:center;gap:8px}.star{flex:none;font-size:22px;line-height:1;padding:2px 8px;background:none;border:1px solid var(--line);color:var(--mut)}.star.on{color:#f5b301;border-color:#f5b301}
+/* β0.32: メニュー(右上の☰)とタブ */
+.mnb{flex:none;width:40px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--fg)}
+.mnb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+#menu{position:fixed;inset:0;z-index:95;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#menu.hide{display:none}
+body.mnopen{overflow:hidden}
+#menu .mh{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line);font-size:19px}
+.mtabs{display:flex;gap:6px;padding:10px 12px 4px}
+.mtabs button{flex:1;padding:10px 0;font-size:16px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--fg)}
+.mtabs button.on{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:700}
+.mbody{flex:1;overflow:auto;padding:4px 12px calc(20px + env(safe-area-inset-bottom,0px))}
+.mbody h3{font-size:13px;font-weight:600;color:var(--mut);margin:14px 4px 6px}
+.mcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:8px}
+.mcard label{display:block;margin:6px 0}
+#tkL .crow,#mlL .crow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:8px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:9px 0;border-radius:10px;background:var(--bg);border:1px solid var(--line);color:var(--fg)}
+.seg button.on{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:700}
+label.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin:0;border-top:1px solid var(--line);cursor:pointer}
+.mcard label.sw:first-child{border-top:0}
+label.sw input{position:absolute;opacity:0;width:1px;height:1px}
+label.sw i{flex:none;width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .15s}
+label.sw i::after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+label.sw input:checked+i{background:var(--ok)}label.sw input:checked+i::after{left:21px}
+label.sw input:focus-visible+i{outline:2px solid var(--early);outline-offset:2px}
+.mlinks a{display:flex;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);color:var(--fg);text-decoration:none}
+.mlinks a:first-child{border-top:0}.mlinks a span{color:var(--mut)}
+/* β0.32: 旗を動かすときの帯(全画面でも出す) */
+#mapw #mvB{position:absolute;left:8px;right:8px;top:8px;z-index:8;margin:0;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#mapw #mvB.hide{display:none}
+body.mapfull #mapw #mvB{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));z-index:64}
+body.mapfull .mnb#mnB{visibility:hidden}
+#cbtn{margin-top:10px}

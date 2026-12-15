@@ -19,17 +19,15 @@
 <p><b>7. 禁止事項</b><br>このアプリを無断で転載・再配布しないでください。</p>
 <p><b>8. 免責</b><br>このアプリの利用で生じた事故、遅延、データの消失などについて、作者は責任を負いません。</p>
 <p><b>9. 変更</b><br>規約は予告なく変更することがあります。変更後は、もう一度同意をお願いします。</p>
-<p><b>10. お問い合わせ</b><br>ご意見や不具合の報告は、メール(<span id="tmail"></span>)でお送りください。画面のいちばん下の「お問い合わせ」からも送れます。</p>
+<p><b>10. お問い合わせ</b><br>ご意見や不具合の報告は、メール(<span id="tmail"></span>)でお送りください。メニューの「設定」にある「お問い合わせ」からも送れます。</p>
 <p class="lab">作者:kawapato-app / 制定:2026年11月29日 / 改定:2026年12月3日</p></div>
 <div class="ovf"><button class="pri" id="tok" type="button">同意して始める</button><button id="tclose" class="pri hide" type="button">閉じる</button></div></div>
 <div id="nippo" class="ov hide"><h2>日報 <span id="npDate"></span></h2><div class="tx">
 <div class="nps"><div><div class="lab">走行距離(目安)</div><b id="npKm"></b></div><div><div class="lab">走行</div><b id="npTm"></b></div><div><div class="lab">待機</div><b id="npTw"></b></div><div><div class="lab">休憩</div><b id="npTr"></b></div></div>
 <div id="npL"></div></div>
 <div class="ovf"><button id="npSw" type="button">前の日</button><button class="pri" id="npX" type="button">閉じる</button></div></div>
-<header class="hd"><div class="top"><div class="lg"><img src="images/logo.webp" alt="かわぱと！ 河川巡視アプリ"><small id="ver"></small></div><span class="chip" id="chip">待機中</span><span id="clock"></span></div></header>
+<header class="hd"><div class="top"><div class="lg"><img src="images/logo.webp" alt="かわぱと！ 河川巡視アプリ"><small id="ver"></small></div><span class="chip" id="chip">待機中</span><span id="clock"></span><button id="mnB" class="mnb" type="button" aria-label="メニュー" title="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></header>
 <main>
-<button id="cbtn" type="button" style="width:100%;text-align:left;font-size:17px">▼ コースを追加してください</button>
-<div class="card hide" id="listCard"><div class="lab">コース一覧(端末の中だけに保存されます)</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div>
 <div id="info">
 <div class="card ic" id="onCard">
 <div class="ir"><div><div class="lab" id="dlab">予定より</div><div class="num" id="delta">--</div></div><div style="text-align:center"><div class="lab">速度</div><div class="num"><span id="spd">--</span><span class="lim hide" id="lim"></span></div></div><div style="text-align:right"><div class="lab">進捗</div><b id="prog">--</b></div></div>
@@ -42,6 +40,7 @@
 <div class="row"><div><div class="lab">向き</div><b id="tgDir">--</b></div><div><div class="lab">そこの予定</div><b id="tgPlan">--:--</b></div><div><div class="lab">速度</div><b id="spd2">--</b></div></div></div>
 </div>
 <div id="mapw"><canvas id="cv"></canvas><div class="bal hide" id="bal"><b></b><div></div></div>
+<div class="card hide" id="mvB"><b>旗を動かす</b> <span class="lab">地図を動かして、真ん中の十字を新しい場所に合わせてください</span><div class="cb"><button class="pri" id="mvOk" type="button">ここに決定</button><button id="mvNo" type="button">やめる</button></div></div>
 <div class="card hide" id="ss"><b id="ssN"></b> <span class="lab" id="ssD"></span><div class="cb hide" id="ssC"><select id="ssV"></select><button id="ssR" type="button">ここから再開</button><button id="ssL" type="button">ここから昼休み</button></div><div class="cb"><button class="pri" id="nav" type="button">🚗 ナビで行く</button><button id="ssM" type="button">メモを追加</button><button id="ssMh" type="button">現在地にメモ</button><button id="ssX" type="button">選択をやめる</button></div></div>
 <div class="card hide" id="mm"><b id="mmT"></b> <span class="lab" id="mmD"></span><div id="mmM" class="hide"></div><div class="cb"><button id="mmE" type="button">直す</button><button id="mmDel" type="button">消す</button><button id="mmX" type="button">閉じる</button></div></div>
 <div class="card hide" id="stc"><b>一時停止</b> <span class="lab">休憩はコースの元の場所に戻ると、待機は走り出すと終わります(⏸ でも終われます)</span><div class="cb"><button type="button" data-k="rest">休憩</button><button type="button" data-k="wait">待機</button><button type="button" data-k="x">やめる</button></div></div><div class="warn" id="warn"></div><button id="loc" type="button" aria-label="現在地に戻る" title="現在地"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="7"/><path d="M13 2v4M13 20v4M2 13h4M20 13h4"/><circle class="dot" cx="13" cy="13" r="3.2"/></svg></button>
@@ -52,24 +51,39 @@
 <div class="card hide" id="sp"><input id="sq" type="search" placeholder="橋・樋門の名前の一部(例: 開勇)" autocomplete="off"><div id="sr"></div></div>
 <div class="hide" id="fsb"></div>
 <div class="lab" id="msg"></div>
-<details><summary>時刻の設定(このコース)</summary>
+<button id="cbtn" type="button" style="width:100%;text-align:left;font-size:17px">▼ コースを追加してください</button>
+<div class="card hide" id="listCard"><div class="lab">コース一覧(端末の中だけに保存されます)</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div>
+<div class="card hide" id="me"><b id="meH">メモを追加</b><label>ひとこと(必須)<input id="meT" type="text" maxlength="20" placeholder="ゲート施錠あり"></label><label>詳しいメモ(なくてもよい)<textarea id="meM" rows="3"></textarea></label><div class="lab" id="meE" style="color:var(--bad)"></div><div class="cb"><button class="pri" id="meOk" type="button">保存</button><button id="meMv" type="button">場所を動かす</button><button id="meNo" type="button">やめる</button></div></div>
+
+</main>
+<div id="menu" class="hide"><div class="mh"><b>メニュー</b><button id="mnX" class="mnb" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="mtabs" id="mtabs"><button type="button" data-t="c" class="on">コース</button><button type="button" data-t="t">軌跡</button><button type="button" data-t="m">メモ</button><button type="button" data-t="s">設定</button></div>
+<div class="mbody">
+<section id="mp_c"><h3>このコースの時刻</h3><div class="mcard">
 <label>開始<input id="c_st" type="time"></label>
 <label>終了<input id="c_en" type="time"></label>
 <label>昼休み(分)<input id="c_lu" type="number" min="0"></label>
 <label>昼休み地点(橋・樋門の何回目の通過か)<br><select id="c_rp"></select></label>
-<div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div>
-<label>地図の見た目<br><select id="mapst"><option value="std">標準</option><option value="pale">淡色</option><option value="mono">白黒(地図だけ)</option></select></label>
-<label class="ck"><input type="checkbox" id="trkv">今日走った軌跡を表示(オレンジの線)</label>
-<label class="ck"><input type="checkbox" id="refv">参考の軌跡を表示(細い黒の破線)</label>
-<div class="lab" id="refI"></div>
-<details id="tkSec"><summary>軌跡の一覧</summary><div class="lab">毎日の軌跡は業務終了のときに自動で保存されます。☆を付けたものは消えません。☆なしは60日で自動削除(参考にしているものは残ります)</div><label class="ck"><input type="checkbox" id="tkOnly">いま選んでいるコースの軌跡だけ表示</label><div id="tkL"></div></details>
-<details id="mlSec"><summary>メモの一覧</summary><div class="lab">地図を長押しして「メモを追加」で増やせます。GPXで書き出して、ほかの人に渡せます</div><div class="cb"><button id="mlOut" type="button">GPXで書き出す</button><button id="mlIn" type="button">GPXを読み込む</button><input type="file" id="mlF" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></div><div id="mlL"></div></details>
-<label class="ck"><input type="checkbox" id="dbg">デバッグ表示</label>
+<div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div></div>
+<h3>コース</h3><div class="mcard"><div id="mnCur" style="font-weight:700"></div><button id="mnList" type="button" style="width:100%;margin-top:8px">コースの一覧(切り替え・追加・名前)</button></div></section>
+<section id="mp_t" class="hide"><div class="mcard"><div class="lab" id="refI"></div><div class="lab">毎日の軌跡は業務終了のときに自動で保存されます。☆を付けたものは消えません。☆なしは60日で自動削除(参考にしているものは残ります)</div>
+<label class="ck"><input type="checkbox" id="tkOnly">いま選んでいるコースの軌跡だけ表示</label></div><div id="tkL"></div></section>
+<section id="mp_m" class="hide"><div class="mcard"><div class="lab">地図を長押しして「メモを追加」で増やせます。旗を長押しすると直せます。GPXで書き出して、ほかの人に渡せます</div>
+<div class="cb"><button id="mlOut" type="button">GPXで書き出す</button><button id="mlIn" type="button">GPXを読み込む</button><input type="file" id="mlF" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></div></div><div id="mlL"></div></section>
+<section id="mp_s" class="hide">
+<h3>地図</h3><div class="mcard"><div style="margin-bottom:6px">地図の見た目</div><div class="seg" id="mapseg"><button type="button" data-v="std">標準</button><button type="button" data-v="pale">淡色</button><button type="button" data-v="mono">白黒</button></div></div>
+<h3>地図に出すもの</h3><div class="mcard">
+<label class="sw"><span>今日走った軌跡 <span style="color:#ea580c">━</span></span><input type="checkbox" id="trkv"><i></i></label>
+<label class="sw"><span>参考の軌跡 <span style="letter-spacing:-1px">╍</span></span><input type="checkbox" id="refv"><i></i></label>
+<label class="sw"><span>メモ <span style="color:#dc2626">⚑</span></span><input type="checkbox" id="memv"><i></i></label></div>
+<h3>確認用</h3><div class="mcard">
+<label class="sw"><span>デバッグ表示</span><input type="checkbox" id="dbg"><i></i></label>
 <pre class="dbg hide" id="dbgI"></pre>
-<button id="reset" type="button" style="width:100%;margin:6px 0">今日の記録をリセット(確認用)</button>
-<div class="lab">業務中の印・進み具合・休憩・今日の日報を消して、まっさらにします(コースと設定は残ります)</div>
-</details>
-<div class="card hide" id="me"><b id="meH">メモを追加</b><label>ひとこと(必須)<input id="meT" type="text" maxlength="40" placeholder="ゲート施錠あり"></label><label>詳しいメモ(なくてもよい)<textarea id="meM" rows="3"></textarea></label><div class="lab" id="meE" style="color:var(--bad)"></div><div class="cb"><button class="pri" id="meOk" type="button">保存</button><button id="meNo" type="button">やめる</button></div></div>
-<div class="lab" style="text-align:center;padding:6px 0 14px"><a href="#" id="tlink" style="color:inherit">利用規約</a>　・　<a href="#" id="mail" style="color:inherit">お問い合わせ</a>　・　© 2026 kawapato-app</div></main>
+<button id="reset" type="button" style="width:100%;margin:6px 0;color:var(--bad)">今日の記録をリセット</button>
+<div class="lab">業務中の印・進み具合・休憩・今日の日報を消して、まっさらにします(コースと設定は残ります)</div></div>
+<h3>アプリについて</h3><div class="mcard mlinks">
+<a href="#" id="tlink">利用規約<span>›</span></a><a href="#" id="mail">お問い合わせ<span>›</span></a><a href="https://github.com/kawapatoapp/kawapato/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新履歴<span>›</span></a>
+<div class="lab" id="mver" style="padding:8px 0"></div></div></section>
+</div></div>
 <script src="app.js"></script>
 <script src="nippo.js"></script></body></html>

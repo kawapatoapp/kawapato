@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.31 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.32 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -372,10 +372,12 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  const tap=e=>{if(!center())return;const w=toW(e),k=kk();
   if(dbg){let bi=null,bdi=22/k;for(const i of ISS){const d=Math.hypot(i.x-w.x,i.y-w.y);if(d<bdi){bdi=d;bi=i}}if(bi){showIssue(bi);return}} // デバッグ中は「!」の印を優先
   if(bal){closeBal();render()} // 何もない所をタップすると吹き出しを閉じる
+  if(mvM)return; // 旗を動かしている最中はタップで何も選ばない
   {const m=memoAt(w,k);if(m){showMemo(m);return}if(memoSel)closeMemo()}
   let b=null,bd=22/k;for(const o of ALLP){const d=Math.hypot(o.x-w.x,o.y-w.y);if(d<bd){bd=d;b=o}}if(b)pick(b,false)};
  /* 長押し(0.6秒): 何もない所でも、その地点を目的地として選ぶ */
- const longPress=e=>{const w=toW(e);try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}
+ const longPress=e=>{if(mvM)return;const w=toW(e);try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}
+  {const m=memoAt(w,kk());if(m){memoSel=m;memoForm(m);render();return}} // β0.32: 旗の上の長押しは、そのメモを直す
   pick({n:'地図で選んだ地点',t:'pin',x:w.x,y:w.y,la:+(w.y/KY+43.22).toFixed(6),lo:+(w.x/KX+141.78).toFixed(6)},false)};
  cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}PTR.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;
   if(PTR.size===1){multi=false;t0=Date.now();const ev={clientX:e.clientX,clientY:e.clientY};cancelLP();lpT=setTimeout(()=>{lpT=null;if(PTR.size===1&&moved<8&&!multi){t0=0;longPress(ev)}},600)}else{multi=true;cancelLP()}});
@@ -439,7 +441,7 @@ $('fs').onclick=()=>setFs(!fs);
 /* 地図の高さ: 上の情報カードとボタン列まで1画面に収まる最大の高さにする(最低240px) */
 let fitW=0;
 function fitMap(){if(fs)return;const cv=$('cv'),lc=$('listCard'),sb=parseFloat(getComputedStyle(document.documentElement).paddingBottom)||0;
- let top=cv.getBoundingClientRect().top+scrollY;if(!lc.classList.contains('hide'))top-=lc.offsetHeight+10; // コース一覧を閉じた状態で計算
+ let top=cv.getBoundingClientRect().top+scrollY; // β0.32: コース一覧はボタン列の下に移したので差し引かない
  const h=Math.floor(innerHeight-top-10-document.querySelector('.btns').offsetHeight-12-sb);cv.style.height=Math.max(240,h)+'px';fitW=innerWidth;render()}
 addEventListener('resize',()=>{if(innerWidth!==fitW)fitMap()}); // 縦横の切り替え時だけ(スクロールでのアドレスバーの伸び縮みでは変えない)
 addEventListener('orientationchange',()=>setTimeout(fitMap,300));addEventListener('load',fitMap);
@@ -451,6 +453,17 @@ let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),M
 const dkey=()=>{const d=new Date();return d.getFullYear()+'-'+f2(d.getMonth()+1)+'-'+f2(d.getDate())};
 let day=dkey(),svS=null;
 const working=()=>{const w=LS.get('cn_work');return!!(w&&w.d===dkey())};
+/* ===== β0.32: メニュー(右上の☰)。タブでコース・軌跡・メモ・設定を切り替える ===== */
+let mnTab='c';
+function mnShow(t){mnTab=t;for(const b of $('mtabs').children)b.classList.toggle('on',b.dataset.t===t);for(const k of['c','t','m','s'])vis('mp_'+k,k===t);
+ if(t==='c'){const c=curC();$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':'コースがまだありません'}
+ if(t==='t')renderTk();if(t==='m')renderMemoList();if(t==='s')$('mver').textContent=VER+'　© 2026 kawapato-app'}
+function mnOpen(t){if(fs)return;vis('menu',1);document.body.classList.add('mnopen');mnShow(t||mnTab)}
+function mnClose(){vis('menu',0);document.body.classList.remove('mnopen');render()}
+$('mnB').onclick=()=>mnOpen();$('mnX').onclick=mnClose;
+$('mtabs').onclick=e=>{const b=e.target.closest('button');if(b)mnShow(b.dataset.t)};
+$('mnList').onclick=()=>{mnClose();showList(true);setTimeout(()=>$('cbtn').scrollIntoView({behavior:'smooth',block:'start'}),50)};
+
 /* ===== β0.31: 今日の軌跡(オレンジ・白いふち)を地図に重ねる ===== */
 let trkOn=LS.get('cn_trkv')!==false,TV0={d:null,n:0,xy:[]};
 function trkNow(){let t=typeof TRK!=='undefined'?TRK:null;if(!t){const c=LS.get('cn_trk');if(c&&c.d===dkey())t=c}return t&&t.d===dkey()?t:null}
@@ -502,22 +515,31 @@ async function renderTk(){const box=$('tkL');if(!box)return;const t=trkNow();if(
   B('消す',async()=>{if(!confirm('「'+o.name+'」を消しますか?(元に戻せません)'))return;await tkDel(o.id);for(const c of idx.list)if(LS.get('cn_refid_'+c.id)===o.id)LS.del('cn_refid_'+c.id);renderTk();loadRef()});
   const hd=document.createElement('div');hd.className='tkh';hd.append(st,nm);d.append(hd,inf,cb);box.appendChild(d)}}
 $('tkOnly').checked=tkOnly;$('tkOnly').onchange=()=>{tkOnly=$('tkOnly').checked;renderTk()};
-$('tkSec').addEventListener('toggle',()=>{if($('tkSec').open)renderTk()});
 
 /* ===== β0.31: メモポイント(地図の長押しで追加。地図に表示、タップで見る・直す・消す。GPXで書き出し・読み込み) ===== */
-let MEMO=(LS.get('cn_memo')||[]).map(m=>({...m,x:X(m.lo),y:Y(m.la)})),memoSel=null,memoEd=null;
+let MEMO=(LS.get('cn_memo')||[]).map(m=>({...m,x:X(m.lo),y:Y(m.la)})),memoSel=null,memoEd=null,mvM=null,memOn=LS.get('cn_memv')!==false;
+$('memv').checked=memOn;$('memv').onchange=()=>{memOn=$('memv').checked;LS.set('cn_memv',memOn);if(!memOn)closeMemo();render()};
 const memoSave=()=>LS.set('cn_memo',MEMO.map(({id,la,lo,t,m,d})=>({id,la,lo,t,m,d})));
-function drawMemo(P,inV,lbl){const g=$('cv').getContext('2d');for(const q of MEMO){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y),on=q===memoSel;
- g.fillStyle=on?'#be185d':'#db2777';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(p[0],p[1]);g.arc(p[0],p[1]-13,on?10:8,Math.PI*.75,Math.PI*2.25);g.closePath();g.fill();g.stroke();
- g.fillStyle='#fff';g.beginPath();g.arc(p[0],p[1]-13,3,0,7);g.fill();if(R<=800||on)lbl([q.t,p[0]+11,p[1]-9],'#9d174d')}}
-function memoAt(w,k){let b=null,bd=24/k;for(const q of MEMO){const d=Math.hypot(q.x-w.x,(q.y+13/k)-w.y);if(d<bd){bd=d;b=q}}return b}
+function drawMemo(P,inV,lbl){if(!memOn&&!mvM)return;const g=$('cv').getContext('2d');for(const q of MEMO){if(q===mvM||!inV(q.x,q.y))continue;const p=P(q.x,q.y),on=q===memoSel,H=on?22:17,F=on?1.3:1;
+ g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=5.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();g.strokeStyle='#dc2626';g.lineWidth=2.5;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[0],p[1]-H);g.stroke();
+ g.fillStyle='#dc2626';g.strokeStyle='#fff';g.lineWidth=1.5;g.lineJoin='round';g.beginPath();g.moveTo(p[0]+1,p[1]-H);g.lineTo(p[0]+1+19*F,p[1]-H+5.5*F);g.lineTo(p[0]+1,p[1]-H+11*F);g.closePath();g.fill();g.stroke();
+ if(R<=800||on){const t=[...q.t];lbl([(t.length>8?t.slice(0,8).join('')+'…':q.t),p[0]+22*F,p[1]-H+10*F],'#991b1b')}}
+ if(mvM){const cv=$('cv'),w=cv.clientWidth,h=cv.clientHeight,cx=w/2,cy=h/2; // 動かすモード: 真ん中の十字と、動かしている旗
+  g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.moveTo(cx-18,cy);g.lineTo(cx+18,cy);g.moveTo(cx,cy-18);g.lineTo(cx,cy+18);g.stroke();
+  g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(cx-18,cy);g.lineTo(cx+18,cy);g.moveTo(cx,cy-18);g.lineTo(cx,cy+18);g.stroke();
+  g.globalAlpha=.85;g.strokeStyle='#dc2626';g.lineWidth=2.5;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx,cy-22);g.stroke();g.fillStyle='#dc2626';g.beginPath();g.moveTo(cx+1,cy-22);g.lineTo(cx+25,cy-15);g.lineTo(cx+1,cy-8);g.closePath();g.fill();g.globalAlpha=1}}
+function memoAt(w,k){if(!memOn)return null;let b=null,bd=24/k;for(const q of MEMO){const d=Math.hypot((q.x+8/k)-w.x,(q.y+11/k)-w.y);if(d<bd){bd=d;b=q}}return b} // 旗の布のあたりを指で押せばよい
 function showMemo(m){memoSel=m;closeSel();$('mmT').textContent=m.t;$('mmM').textContent=m.m||'';vis('mmM',!!m.m);$('mmD').textContent=md(m.d)+(pos?'・ここから約'+fm(Math.hypot(m.x-pos.x,m.y-pos.y)):'');vis('mm',1);render()}
 function closeMemo(){memoSel=null;vis('mm',0);render()}
-function memoForm(m,at){memoEd={m,at};$('meH').textContent=m?'メモを直す':'メモを追加';$('meT').value=m?m.t:'';$('meM').value=m?(m.m||''):'';$('meE').textContent='';vis('me',1);setTimeout(()=>$('meT').focus(),50)}
+function memoForm(m,at){memoEd={m,at};vis('meMv',!!m);$('meH').textContent=m?'メモを直す':'メモを追加';$('meT').value=m?m.t:'';$('meM').value=m?(m.m||''):'';$('meE').textContent='';vis('me',1);setTimeout(()=>$('meT').focus(),50)}
 $('meOk').onclick=()=>{const t=$('meT').value.trim();if(!t){$('meE').textContent='ひとことを入れてください';return}const mm=$('meM').value.trim();
  if(memoEd.m){memoEd.m.t=t;memoEd.m.m=mm}else{const a=memoEd.at,o={id:Date.now().toString(36),la:a.la,lo:a.lo,t,m:mm,d:dkey(),x:X(a.lo),y:Y(a.la)};MEMO.push(o);memoSel=o}
  memoSave();vis('me',0);if(memoSel)showMemo(memoSel);renderMemoList();render()};
-$('meNo').onclick=()=>vis('me',0);$('meT').oninput=()=>{$('meE').textContent=''};
+$('meNo').onclick=()=>vis('me',0);
+/* β0.32: 旗の場所を動かす(地図を動かして真ん中の十字に合わせ「ここに決定」)。スライド・ピンチはそのまま使える */
+$('meMv').onclick=()=>{const m=memoEd&&memoEd.m;if(!m)return;vis('me',0);memoSel=null;vis('mm',0);closeSel();mvM=m;follow=false;hold=true;vc={x:m.x,y:m.y};R=Math.min(R,400);vis('mvB',1);render()};
+$('mvOk').onclick=()=>{const m=mvM;if(!m)return;const C=center();m.x=C.x;m.y=C.y;m.la=+(C.y/KY+43.22).toFixed(6);m.lo=+(C.x/KX+141.78).toFixed(6);mvM=null;vis('mvB',0);memoSave();showMemo(m);hold=true};
+$('mvNo').onclick=()=>{const m=mvM;mvM=null;vis('mvB',0);if(m)showMemo(m);hold=true};$('meT').oninput=()=>{$('meE').textContent=''};
 $('mmX').onclick=closeMemo;$('mmE').onclick=()=>{if(memoSel)memoForm(memoSel)};
 $('mmDel').onclick=()=>{if(!memoSel||!confirm('このメモを消しますか?\n「'+memoSel.t+'」'))return;MEMO=MEMO.filter(q=>q!==memoSel);memoSave();closeMemo();renderMemoList()};
 $('ssM').onclick=()=>{if(!sel)return;const la=+(sel.y/KY+43.22).toFixed(6),lo=+(sel.x/KX+141.78).toFixed(6);memoForm(null,{la,lo})};
@@ -530,7 +552,7 @@ function renderMemoList(){const box=$('mlL');if(!box)return;box.innerHTML='';if(
   d.append(b,i,cb);box.appendChild(d)}}
 const xe=t=>String(t).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]);
 $('mlOut').onclick=()=>{if(!MEMO.length){alert('書き出すメモがありません');return}
- const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="kawapato" xmlns="http://www.topografix.com/GPX/1/1">\n'+MEMO.map(m=>' <wpt lat="'+m.la+'" lon="'+m.lo+'"><name>'+xe(m.t)+'</name>'+(m.m?'<desc>'+xe(m.m)+'</desc>':'')+'<time>'+m.d+'T00:00:00Z</time></wpt>').join('\n')+'\n</gpx>\n';
+ const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="kawapato" xmlns="http://www.topografix.com/GPX/1/1">\n'+MEMO.map(m=>' <wpt lat="'+m.la+'" lon="'+m.lo+'"><name>'+xe(m.t)+'</name>'+(m.m?'<desc>'+xe(m.m)+'</desc>':'')+'<time>'+m.d+'T00:00:00Z</time><sym>Flag, Red</sym></wpt>').join('\n')+'\n</gpx>\n';
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));a.download='kawapato_memo_'+dkey().replace(/-/g,'')+'.gpx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
 $('mlIn').onclick=()=>$('mlF').click();
 $('mlF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let n=0;try{const d=new DOMParser().parseFromString(await f.text(),'application/xml');if(d.querySelector('parsererror'))throw 0;
@@ -638,7 +660,8 @@ function dbgInfo(){$('dbgI').classList.toggle('hide',!dbg);if(!dbg)return;if(!se
 /* ===== 参考の軌跡(コースごとに1本。端末の中だけ) ===== */
 let REF=null,refOn=LS.get('cn_refv')!==false;
 $('refv').checked=refOn;$('refv').onchange=()=>{refOn=$('refv').checked;LS.set('cn_refv',refOn);render()};
-$('mapst').value=MST;$('mapst').onchange=()=>{MST=$('mapst').value;LS.set('cn_map',MST);render()};
+const segMap=()=>{for(const b of $('mapseg').children)b.classList.toggle('on',b.dataset.v===MST)};segMap();
+$('mapseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;MST=b.dataset.v;LS.set('cn_map',MST);segMap();render()};
 $('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();render()};
 
 /* ===== 起動 ===== */
@@ -712,10 +735,9 @@ $('sim').onclick=()=>{if(sim){stop();return}if(!lines.length){$('msg').textConte
   sim.dvv=Math.max(-20,Math.min(20,sim.dvv+(Math.random()-.5)*8));sim.dv+=sim.dvv;if(Math.abs(sim.dv)>1800){sim.dv=Math.sign(sim.dv)*1800;sim.dvv=-sim.dvv}if(sim.i>=flat.length-1){sim.i=flat.length-1;put();simPause(true);$('msg').textContent='試走：コースの終わり(事務所)に着きました';return}put()},800)};
 
 /* 橋・樋門と事務所: ZIPで読み込んだもの(端末に保存)を優先し、なければ data/ から読む。
-   現場メモ data/notes.gpx は地図に表示するだけ。ファイルが無い・空・壊れている場合はスキップ */
+   β0.32: 現場メモ(notes.gpx)の仕組みはやめた(メモポイントに一本化) */
 async function fetchGpx(url){try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)return[];return parseGpx(await r.text())}catch(e){return[]}}
 (async()=>{const s=LS.get('cn_gates');if(s&&s.length)W=s;else{W=await fetchGpx('data/bridges_gates.gpx');if(!W.length)$('msg').textContent='橋・樋門データ(data/bridges_gates.gpx)を読み込めませんでした'}buildPts();render()})();
 (async()=>{const s=LS.get('cn_offs');OFF=toPts(s&&s.length?s:await fetchGpx('data/offices.gpx'));render()})();
-fetchGpx('data/notes.gpx').then(a=>{NOTE=toPts(a);render()});
 tkInit();btnState();if(working()&&lines.length&&LS.get('cn_terms')===TV)startGps(); // 業務中に閉じていたら、開いたときに自動で再開
 setInterval(render,1000);fitMap();
