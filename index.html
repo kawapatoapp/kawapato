@@ -51,31 +51,33 @@
 <div class="card hide" id="sp"><input id="sq" type="search" placeholder="橋・樋門の名前の一部(例: 開勇)" autocomplete="off"><div id="sr"></div></div>
 <div class="hide" id="fsb"></div>
 <div class="lab" id="msg"></div>
-<button id="cbtn" type="button" style="width:100%;text-align:left;font-size:17px">▼ コースを追加してください</button>
-<div class="card hide" id="listCard"><div class="lab">コース一覧(端末の中だけに保存されます)</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div>
+<div class="crs"><b id="cname"></b><button id="csetB" type="button">コース設定 ›</button></div>
 <div class="card hide" id="me"><b id="meH">メモを追加</b><label>ひとこと(必須)<input id="meT" type="text" maxlength="20" placeholder="ゲート施錠あり"></label><label>詳しいメモ(なくてもよい)<textarea id="meM" rows="3"></textarea></label><div class="lab" id="meE" style="color:var(--bad)"></div><div class="cb"><button class="pri" id="meOk" type="button">保存</button><button id="meMv" type="button">場所を動かす</button><button id="meNo" type="button">やめる</button></div></div>
 
 </main>
 <div id="menu" class="hide"><div class="mh"><b>メニュー</b><button id="mnX" class="mnb" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div class="mtabs" id="mtabs"><button type="button" data-t="c" class="on">コース</button><button type="button" data-t="t">軌跡</button><button type="button" data-t="m">メモ</button><button type="button" data-t="s">設定</button></div>
 <div class="mbody">
-<section id="mp_c"><h3>このコースの時刻</h3><div class="mcard">
+<section id="mp_c"><h3>このコースの設定</h3><div class="mcard">
 <label>開始<input id="c_st" type="time"></label>
 <label>終了<input id="c_en" type="time"></label>
 <label>昼休み(分)<input id="c_lu" type="number" min="0"></label>
 <label>昼休み地点(橋・樋門の何回目の通過か)<br><select id="c_rp"></select></label>
 <div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div></div>
-<h3>コース</h3><div class="mcard"><div id="mnCur" style="font-weight:700"></div><button id="mnList" type="button" style="width:100%;margin-top:8px">コースの一覧(切り替え・追加・名前)</button></div></section>
-<section id="mp_t" class="hide"><div class="mcard"><div class="lab" id="refI"></div><div class="lab">毎日の軌跡は業務終了のときに自動で保存されます。☆を付けたものは消えません。☆なしは60日で自動削除(参考にしているものは残ります)</div>
-<label class="ck"><input type="checkbox" id="tkOnly">いま選んでいるコースの軌跡だけ表示</label></div><div id="tkL"></div></section>
-<section id="mp_m" class="hide"><div class="mcard"><div class="lab">地図を長押しして「メモを追加」で増やせます。旗を長押しすると直せます。GPXで書き出して、ほかの人に渡せます</div>
+<h3>コースの一覧</h3><div class="mcard" id="listCard"><div class="lab">コースは端末の中だけに保存されます</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div></section>
+<section id="mp_t" class="hide"><div class="mcard"><div class="lab" id="refI"></div><div class="lab">このコースの軌跡です。毎日の軌跡は業務終了のときに自動で保存されます。☆を付けたものは消えません。☆なしは60日で自動削除(参考にしているものは残ります)</div></div><div id="tkL"></div></section>
+<section id="mp_m" class="hide"><div class="mcard"><div class="lab">地図を長押しして「メモを追加」できます<br>旗を長押しで修正します<br>GPXで書き出して、ほかの人に渡せます</div>
 <div class="cb"><button id="mlOut" type="button">GPXで書き出す</button><button id="mlIn" type="button">GPXを読み込む</button><input type="file" id="mlF" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></div></div><div id="mlL"></div></section>
 <section id="mp_s" class="hide">
-<h3>地図</h3><div class="mcard"><div style="margin-bottom:6px">地図の見た目</div><div class="seg" id="mapseg"><button type="button" data-v="std">標準</button><button type="button" data-v="pale">淡色</button><button type="button" data-v="mono">白黒</button></div></div>
+<h3>地図</h3><div class="mcard"><div style="margin-bottom:8px">地図の見た目</div><div class="seg seg4" id="mapseg">
+<button type="button" data-v="std"><svg viewBox="0 0 72 56" aria-hidden="true"><rect width="72" height="56" fill="#f1efe6"/><path d="M0 40C20 34 40 46 72 36" stroke="#7fb6e8" stroke-width="7" fill="none"/><path d="M8 0V56M0 18H72" stroke="#fff" stroke-width="5"/><path d="M48 0L60 56" stroke="#f4b183" stroke-width="5"/><rect x="24" y="22" width="10" height="8" fill="#d9c9b0"/><rect x="38" y="6" width="8" height="8" fill="#d9c9b0"/></svg><span>標準</span></button>
+<button type="button" data-v="pale"><svg viewBox="0 0 72 56" aria-hidden="true"><rect width="72" height="56" fill="#fbfaf6"/><path d="M0 40C20 34 40 46 72 36" stroke="#c6dcef" stroke-width="7" fill="none"/><path d="M8 0V56M0 18H72" stroke="#e6e6e6" stroke-width="5"/><path d="M48 0L60 56" stroke="#f3d7c3" stroke-width="5"/><rect x="24" y="22" width="10" height="8" fill="#ece5da"/><rect x="38" y="6" width="8" height="8" fill="#ece5da"/></svg><span>淡色</span></button>
+<button type="button" data-v="mono"><svg viewBox="0 0 72 56" aria-hidden="true"><rect width="72" height="56" fill="#eee"/><path d="M0 40C20 34 40 46 72 36" stroke="#b5b5b5" stroke-width="7" fill="none"/><path d="M8 0V56M0 18H72" stroke="#fff" stroke-width="5"/><path d="M48 0L60 56" stroke="#c9c9c9" stroke-width="5"/><rect x="24" y="22" width="10" height="8" fill="#cfcfcf"/><rect x="38" y="6" width="8" height="8" fill="#cfcfcf"/></svg><span>白黒</span></button>
+<button type="button" data-v="air"><svg viewBox="0 0 72 56" aria-hidden="true"><rect width="72" height="56" fill="#4b6b3a"/><rect width="30" height="20" fill="#6b8f4a"/><rect x="34" y="24" width="38" height="12" fill="#7f9b55"/><rect y="22" width="22" height="12" fill="#8a7a52"/><path d="M0 42C20 36 40 48 72 38" stroke="#3d5f6e" stroke-width="8" fill="none"/><path d="M8 0V56M0 18H72" stroke="#c9c2b0" stroke-width="3"/><path d="M48 0L60 56" stroke="#d8d2c2" stroke-width="3"/></svg><span>航空写真</span></button></div></div>
 <h3>地図に出すもの</h3><div class="mcard">
 <label class="sw"><span>今日走った軌跡 <span style="color:#ea580c">━</span></span><input type="checkbox" id="trkv"><i></i></label>
 <label class="sw"><span>参考の軌跡 <span style="letter-spacing:-1px">╍</span></span><input type="checkbox" id="refv"><i></i></label>
-<label class="sw"><span>メモ <span style="color:#dc2626">⚑</span></span><input type="checkbox" id="memv"><i></i></label></div>
+<label class="sw"><span>メモ <svg class="flg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M7 21V4" stroke="#dc2626" stroke-width="2"/><path d="M7.5 4L19 7.5 7.5 11Z" fill="#dc2626" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></span><input type="checkbox" id="memv"><i></i></label></div>
 <h3>確認用</h3><div class="mcard">
 <label class="sw"><span>デバッグ表示</span><input type="checkbox" id="dbg"><i></i></label>
 <pre class="dbg hide" id="dbgI"></pre>

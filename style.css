@@ -225,3 +225,14 @@ label.sw input:focus-visible+i{outline:2px solid var(--early);outline-offset:2px
 body.mapfull #mapw #mvB{position:fixed;top:calc(84px + env(safe-area-inset-top,0px));z-index:64}
 body.mapfull .mnb#mnB{visibility:hidden}
 #cbtn{margin-top:10px}
+/* β0.33 */
+#terms{z-index:100} /* 利用規約はメニューより手前に */
+.crs{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.crs b{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#csetB{flex:none;padding:8px 12px;font-size:15px}
+.seg4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.seg4 button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;background:none;border:0;color:var(--mut);font-size:12px}
+.seg4 svg{width:100%;aspect-ratio:72/56;height:auto;border-radius:10px;border:3px solid transparent;box-sizing:border-box}
+.seg4 button.on{background:none;color:var(--fg);font-weight:700}
+.seg4 button.on svg{border-color:var(--fg)}
+.flg{width:18px;height:18px;vertical-align:-3px}

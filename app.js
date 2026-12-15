@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.32 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.33 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -292,7 +292,8 @@ function fitAll(){if(!BB)return;const cv=$('cv'),w=cv.clientWidth||300,h=cv.clie
  R=clampR(Math.max((BB.x1-BB.x0)/2*m/w,(BB.y1-BB.y0)/2*m/h)*1.08+20);vc={x:(BB.x0+BB.x1)/2,y:(BB.y0+BB.y1)/2}}
 const tiles=new Map();let rq=0,raf=0;
 const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
-function tile(z,x,y){const k=(MST==='pale'?'pale':'std')+'/'+z+'/'+x+'/'+y;let i=tiles.get(k);if(!i){i=new Image();i.onload=()=>{if(!rq)rq=setTimeout(()=>{rq=0;render()},120)};i.src='https://cyberjapandata.gsi.go.jp/xyz/'+k+'.png';tiles.set(k,i);if(tiles.size>400)tiles.delete(tiles.keys().next().value)}return i}
+function tile(z,x,y){const ly=MST==='pale'?'pale':MST==='air'?'seamlessphoto':'std',k=ly+'/'+z+'/'+x+'/'+y; // β0.33: 航空写真(全国最新写真・シームレス)は jpg
+ let i=tiles.get(k);if(!i){i=new Image();i.onload=()=>{if(!rq)rq=setTimeout(()=>{rq=0;render()},120)};i.src='https://cyberjapandata.gsi.go.jp/xyz/'+k+(ly==='seamlessphoto'?'.jpg':'.png');tiles.set(k,i);if(tiles.size>400)tiles.delete(tiles.keys().next().value)}return i}
 function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
  const cs=getComputedStyle(document.documentElement),C=center();
  if(!C){g.fillStyle=cs.getPropertyValue('--mut');g.font='15px sans-serif';g.fillText('コースを追加すると地図に表示されます',16,h/2);return}
@@ -448,7 +449,7 @@ addEventListener('orientationchange',()=>setTimeout(fitMap,300));addEventListene
 
 /* ===== コースの保存・読み込み ===== */
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),MST=LS.get('cn_map')||'std'; // MST=地図の見た目 std標準/pale淡色/mono白黒
+let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),MST=LS.get('cn_map')||'std'; // MST=地図の見た目 std標準/pale淡色/mono白黒/air航空写真
 /* ===== 実際の走行の記録(日付つきで端末に保存。日付が変わったら消す) ===== */
 const dkey=()=>{const d=new Date();return d.getFullYear()+'-'+f2(d.getMonth()+1)+'-'+f2(d.getDate())};
 let day=dkey(),svS=null;
@@ -456,13 +457,12 @@ const working=()=>{const w=LS.get('cn_work');return!!(w&&w.d===dkey())};
 /* ===== β0.32: メニュー(右上の☰)。タブでコース・軌跡・メモ・設定を切り替える ===== */
 let mnTab='c';
 function mnShow(t){mnTab=t;for(const b of $('mtabs').children)b.classList.toggle('on',b.dataset.t===t);for(const k of['c','t','m','s'])vis('mp_'+k,k===t);
- if(t==='c'){const c=curC();$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':'コースがまだありません'}
+ if(t==='c'){head();renderList()}
  if(t==='t')renderTk();if(t==='m')renderMemoList();if(t==='s')$('mver').textContent=VER+'　© 2026 kawapato-app'}
 function mnOpen(t){if(fs)return;vis('menu',1);document.body.classList.add('mnopen');mnShow(t||mnTab)}
 function mnClose(){vis('menu',0);document.body.classList.remove('mnopen');render()}
 $('mnB').onclick=()=>mnOpen();$('mnX').onclick=mnClose;
 $('mtabs').onclick=e=>{const b=e.target.closest('button');if(b)mnShow(b.dataset.t)};
-$('mnList').onclick=()=>{mnClose();showList(true);setTimeout(()=>$('cbtn').scrollIntoView({behavior:'smooth',block:'start'}),50)};
 
 /* ===== β0.31: 今日の軌跡(オレンジ・白いふち)を地図に重ねる ===== */
 let trkOn=LS.get('cn_trkv')!==false,TV0={d:null,n:0,xy:[]};
@@ -497,9 +497,8 @@ async function loadRef(){REF=null;const cid=idx.cur;let r=null,lab='';
  if(cid){const id=LS.get('cn_refid_'+cid);if(id){const o=await tkGet(id);if(o){r=o;lab=o.name}}if(!r){const old=LS.get('cn_ref_'+cid);if(old&&old.c){r=old;lab=old.d+'(前の版で保存)'}}}
  if(r&&r.c&&r.c.length>3){REF=[];for(let i=0;i+1<r.c.length;i+=3)REF.push({x:X(r.c[i+1]),y:Y(r.c[i])})}
  $('refI').textContent='このコースの参考の軌跡: '+(REF?lab:'なし');render()}
-let tkOnly=true;
 async function renderTk(){const box=$('tkL');if(!box)return;const t=trkNow();if(t&&working())await tkSave(t).catch(()=>{});
- let a=await tkAll();const rid=idx.cur&&LS.get('cn_refid_'+idx.cur);if(tkOnly&&idx.cur)a=a.filter(o=>o.cid===idx.cur);
+ let a=await tkAll();const rid=idx.cur&&LS.get('cn_refid_'+idx.cur);if(idx.cur)a=a.filter(o=>o.cid===idx.cur); // β0.33: いつも今のコースの軌跡だけ
  a.sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:0);box.innerHTML='';
  if(!a.length){box.innerHTML='<div class="lab">保存された軌跡はまだありません(業務中に走ると、業務終了のときに自動で保存されます)</div>';return}
  for(const o of a){const d=document.createElement('div');d.className='crow';
@@ -514,7 +513,6 @@ async function renderTk(){const box=$('tkL');if(!box)return;const t=trkNow();if(
    LS.set('cn_refid_'+idx.cur,o.id);LS.del('cn_ref_'+idx.cur);renderTk();loadRef();$('msg').textContent='「'+o.name+'」を参考の軌跡にしました'});
   B('消す',async()=>{if(!confirm('「'+o.name+'」を消しますか?(元に戻せません)'))return;await tkDel(o.id);for(const c of idx.list)if(LS.get('cn_refid_'+c.id)===o.id)LS.del('cn_refid_'+c.id);renderTk();loadRef()});
   const hd=document.createElement('div');hd.className='tkh';hd.append(st,nm);d.append(hd,inf,cb);box.appendChild(d)}}
-$('tkOnly').checked=tkOnly;$('tkOnly').onchange=()=>{tkOnly=$('tkOnly').checked;renderTk()};
 
 /* ===== β0.31: メモポイント(地図の長押しで追加。地図に表示、タップで見る・直す・消す。GPXで書き出し・読み込み) ===== */
 let MEMO=(LS.get('cn_memo')||[]).map(m=>({...m,x:X(m.lo),y:Y(m.la)})),memoSel=null,memoEd=null,mvM=null,memOn=LS.get('cn_memv')!==false;
@@ -602,9 +600,9 @@ async function readPick(f){const out={courses:[],gates:null,offs:null};
  return out}
 function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
  if(!c.cfg||Array.isArray(c.cfg))c.cfg=defCfg(o.src,c.name);return true}
-function head(){const c=curC();$('cbtn').textContent=c?'▼ '+c.name+'('+c.km+' km)':'▼ コースを追加してください'}
+function head(){const c=curC();$('cname').textContent=c?c.name+'('+c.km+' km)':'コースがまだありません';if($('mnCur'))$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':''}
 function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(LS.get('cn_ref_'+c.id)?' <span class="lab">参考：'+LS.get('cn_ref_'+c.id).d+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
-function showList(v){$('listCard').classList.toggle('hide',!v);if(v)renderList()}
+function showList(v){if(v){renderList();if($('menu').classList.contains('hide'))mnOpen('c');else mnShow('c')}else if(!$('menu').classList.contains('hide'))mnClose()} // β0.33: コースの一覧はメニューのコースタブの中。コースを選んだらメニューを閉じて地図に戻る
 function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
  if(!D||D.v!==2){$('msg').textContent=D?'「'+c.name+'」は古い形式です。変換ツールのZIPで読み直してください':'このコースのデータが見つかりません。読み直してください';return false}
  if(resting&&RST&&RST.id!==id)clearRest();
@@ -612,7 +610,7 @@ function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&
  $('c_st').value=c.cfg.st||'';$('c_en').value=c.cfg.en||'';$('c_lu').value=c.cfg.lu||'';
  setCourse(D);vc=null;if(!pos)fitAll();head();showList(false);render();return true}
 ids.forEach(k=>$(k).onchange=()=>{const c=curC();if(c){c.cfg={st:$('c_st').value,en:$('c_en').value,lu:$('c_lu').value,rest:$('c_rp').value};saveIdx()}updPlan();render()});
-$('cbtn').onclick=()=>showList($('listCard').classList.contains('hide'));
+$('csetB').onclick=()=>mnOpen('c');
 $('cadd').onclick=()=>{fmode={t:'add'};$('fl').value='';$('fl').click()};
 $('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id,c=idx.list.find(x=>x.id===id);if(!c)return;
  if(b.dataset.a==='use')selectCourse(id);
