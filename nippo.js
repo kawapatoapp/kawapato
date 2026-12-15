@@ -19,9 +19,10 @@ function npSave(force){const n=Date.now();if(!force&&n-npSvT<15000)return;npSvT=
    業務中、TRK_M(m)進むごとに [緯度,経度,秒] を足していく。今日の分と前の日の分を端末に残す。参考の軌跡(app.js)の元になる */
 let TRK=null,trkL=null;
 function trkDay(){const d=dkey();if(TRK&&TRK.d===d)return;const c=LS.get('cn_trk');
- if(c&&c.d!==d){if(c.c&&c.c.length)LS.set('cn_trk_prev',c);TRK={d,c:[]};LS.set('cn_trk',TRK)}else TRK=c&&c.c?c:{d,c:[]};
+ if(c&&c.d!==d){if(c.c&&c.c.length){LS.set('cn_trk_prev',c);if(typeof tkSave==='function')tkSave(c)}TRK={d,c:[]};LS.set('cn_trk',TRK)}else TRK=c&&c.c?c:{d,c:[]};
  trkL=null;const n=TRK.c.length;if(n>=3)trkL={x:X(TRK.c[n-2]),y:Y(TRK.c[n-3])}}
-function trkAdd(la,lo,t,f){if(sim)return;trkDay();if(trkL&&Math.hypot(f.x-trkL.x,f.y-trkL.y)<NP.TRK_M)return;
+function trkAdd(la,lo,t,f){if(sim)return;trkDay();if(!TRK.cid&&idx.cur){TRK.cid=idx.cur;const cc=curC();TRK.cn=cc?cc.name:''} // β0.31: どのコースの軌跡か(一覧の名前に使う)
+ if(trkL&&Math.hypot(f.x-trkL.x,f.y-trkL.y)<NP.TRK_M)return;
  TRK.c.push(+la.toFixed(6),+lo.toFixed(6),Math.round(t/1000)%86400);trkL={x:f.x,y:f.y}}
 function npDay(){trkDay();if(NPD.d===dkey())return;npSave(true);npLoad();npFix=[];npLast=null;npAnc=null;npFirst=null;npLastMove=null;npPend=0;npAsk()}
 

@@ -173,14 +173,23 @@ body.mapfull #mapw #stc{position:fixed;top:calc(84px + env(safe-area-inset-top,0
 .ic{position:relative}
 #bigT{position:absolute;inset:0;z-index:3;display:flex;gap:12px;align-items:center;padding:10px 14px;background:var(--card);border:3px solid var(--late);border-radius:inherit}
 #bigT.hide{display:none}
-#bgC{flex:none;width:130px;height:130px;min-height:0;border-radius:10px;background:#2b332e}
+#bgC{flex:none;width:150px;height:148px;min-height:0;border-radius:10px;background:#2b332e}
 .bgR{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .bgI svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .bgI svg.m{transform:scaleX(-1)}
-.bgL{font-size:20px;font-weight:800;color:var(--late);white-space:nowrap}
-.bgD{font-size:38px;font-weight:800;line-height:1.05}
+.bgL{font-size:24px;font-weight:800;color:var(--late);white-space:nowrap}
+.bgD{font-size:52px;font-weight:800;line-height:1.05}
 .bgD small{font-size:16px;font-weight:600;color:var(--mut)}
 .bgBar{height:7px;border-radius:4px;background:var(--line);margin-top:4px;overflow:hidden}
 #bgB{height:100%;background:var(--late);border-radius:4px}
 body.mapfull #bigT{position:fixed;inset:auto;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));height:156px;z-index:62;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-body.mapfull #bgC{position:static;inset:auto;width:130px;height:130px!important;min-height:0;z-index:auto;border-radius:10px}
+body.mapfull #bgC{position:static;inset:auto;width:150px;height:148px!important;min-height:0;z-index:auto;border-radius:10px}
+/* β0.31: メモポイントと軌跡の一覧 */
+#mapw #mm{position:absolute;left:8px;right:8px;bottom:86px;z-index:7;margin:0;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#mapw #mm.hide{display:none}
+#mmT{font-size:18px}#mmM{white-space:pre-wrap;margin-top:4px;font-size:15px}
+body.mapfull #mapw #mm{position:fixed;left:8px;right:8px;bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:61}
+#me{position:fixed;left:8px;right:8px;top:calc(70px + env(safe-area-inset-top,0px));z-index:80;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+#me.hide{display:none}
+#me label{display:block;margin-top:8px}#me input,#me textarea{width:100%;box-sizing:border-box;font-size:17px;margin-top:4px}
+.tkh{display:flex;align-items:center;gap:8px}.star{flex:none;font-size:22px;line-height:1;padding:2px 8px;background:none;border:1px solid var(--line);color:var(--mut)}.star.on{color:#f5b301;border-color:#f5b301}

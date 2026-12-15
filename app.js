@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.30 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.31 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -138,19 +138,18 @@ function calcTurns(){turns=[];if(flat.length<2)return;const ST=5,S1=flat[flat.le
   if(b.s-a.s<60&&Math.abs(a.t)>=113&&Math.abs(b.t)>=113){bad.add(a);bad.add(b)}}
  turns=turns.filter(o=>!bad.has(o))}
 const TI={45:['M8 21V13l8-8','M10.5 5H16v5.5'],90:['M7 21V9h11','M14 5l4 4-4 4'],135:['M7 21V9l10 10','M11.5 19H17v-5.5'],u:['M6 21V9a5 5 0 0 1 10 0v10','M12.5 15.5 16 19l3.5-3.5']};
-/* β0.30: 曲がる直前の大きな案内。曲がるまで約10秒(速さが分からない・遅いときは30m)で情報カードの上に出す。
-   80m手前で右の四角が黄色になるのはそのまま(ウィンカーの合図) */
-const BIG_SEC=10,BIG_M0=30;let bigS=null,bigD=0;
+/* β0.30: 曲がる直前の大きな案内。β0.31: 曲がるまで約20秒(速さが分からない・遅いときは55m)。右の矢印アイコンはやめて、コースの形を大きく描く。
+   80m手前で右の四角を黄色にするのはやめた(大きな案内が合図の代わり) */
+const BIG_SEC=20,BIG_M0=55;let bigS=null,bigD=0;
 const TLAB=(o)=>{const lr=o.r?'右':'左';return o.c==='u'?'Uターン':o.c==45?'斜め'+lr+'へ':o.c==135?lr+'に大きく曲がる':lr+'に曲がる'};
 function bigTurn(off){const e=$('bigT');if(!e)return;
  const o=!off&&lastOn&&!isRest()?turns.find(x=>x.s>lastOn.s+2):null;
  if(!o){if(bigS!=null){bigS=null;e.classList.add('hide')}return}
- const d=o.s-lastOn.s,v=spdV(),trig=v!=null&&v>=3?Math.max(15,Math.min(120,v/3.6*BIG_SEC)):BIG_M0;
+ const d=o.s-lastOn.s,v=spdV(),trig=v!=null&&v>=3?Math.max(20,Math.min(250,v/3.6*BIG_SEC)):BIG_M0;
  if(bigS!==o.s){if(d>trig){if(bigS!=null){bigS=null;e.classList.add('hide')}return}bigS=o.s;bigD=Math.max(d,1);drawBig(o)}
  else if(d>bigD+25){bigS=null;e.classList.add('hide');return} // 戻ってしまったときは消す
  e.classList.remove('hide');$('bgL').textContent=TLAB(o);$('bgD').innerHTML=Math.max(0,Math.round(d))+'<small> m</small>';
- $('bgB').style.width=Math.max(0,Math.min(100,d/bigD*100))+'%';
- const p=TI[o.c];$('bgI').innerHTML='<svg class="'+(o.c!=='u'&&!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg>'}
+ $('bgB').style.width=Math.max(0,Math.min(100,d/bigD*100))+'%'}
 /* 曲がる地点の前後のコースの形を、来た向きが上になるように小さく描く(道路のデータはないので、コースの線だけ) */
 function drawBig(o){const cv=$('bgC');if(!cv)return;const dpr=devicePixelRatio||1,W0=cv.clientWidth||110,H0=cv.clientHeight||110;cv.width=W0*dpr;cv.height=H0*dpr;
  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W0,H0);
@@ -166,7 +165,7 @@ function drawBig(o){const cv=$('bgC');if(!cv)return;const dpr=devicePixelRatio||
   g.beginPath();g.moveTo(9,0);g.lineTo(-7,-8);g.lineTo(-7,8);g.closePath();g.fill();g.stroke();g.restore()}}
 function showTurn(){const tn=$('tn'),o=turns.find(x=>x.s>lastOn.s+2);
  if(!o){tn.classList.add('hide');return}
- const d=o.s-lastOn.s,p=TI[o.c];tn.classList.remove('hide');tn.classList.toggle('near',d<=TURN_NEAR);
+ const d=o.s-lastOn.s,p=TI[o.c];tn.classList.remove('hide');
  tn.innerHTML='<svg class="'+(o.c!=='u'&&!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg><b>'+fm(d)+'</b>';tn.setAttribute('aria-label','次の曲がりまで '+fm(d))}
 
 /* ===== 現在地の更新 ===== */
@@ -182,8 +181,8 @@ function setPos(x,y,hd){pos={x,y};
    if(!sim&&!guard&&heading!=null&&r.c.length>1){const v=spdV(); // β0.30: 往復で線が重なる所は、進んでいる向きに合う線を選ぶ(手前でUターンしても帰りの線に乗り移る)
     const df=q=>{const a=Math.abs(q.hd-heading)%360;return a>180?360-a:a};
     if(v!=null&&v>=5&&df(h)>120){const ok=r.c.filter(q=>df(q)<60);if(ok.length)h=ok.reduce((a,b)=>Math.abs(b.s-lastS)<Math.abs(a.s-lastS)?b:a)}}
-   if(guard){if(Math.abs(h.s-lastS)>GUARD)o=false} // 休憩明けは、休憩前の位置の近くに戻るまでコース外扱い
-   else if(!sim&&!fresh&&Math.abs(h.s-lastS)>JUMP){ // 遠くへの飛び: その線に沿ってJOK(m)先へ進んだら認める。それまではコース外扱い
+   if(guard&&Math.abs(h.s-lastS)<=GUARD)pend=null; // 休憩明け: 休憩前の位置の近くに戻ったらすぐコース上
+   else if(guard||(!sim&&!fresh&&Math.abs(h.s-lastS)>JUMP)){ // β0.31: 休憩明けに別の区間から再開したときも、遠い飛びと同じく、その線に沿ってJOK(m)走ったら認める // 遠くへの飛び: その線に沿ってJOK(m)先へ進んだら認める。それまではコース外扱い
     const c=pend?near(pend.s):h;
     if(pend&&Math.abs(c.s-pend.s)<100){pend.s=c.s;if(c.s-pend.s0>=JOK){h=c;pend=null}else o=false}
     else{pend={s0:c.s,s:c.s};o=false}}
@@ -335,6 +334,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
      for(const[c,wd]of[['#111827',6],['#fff',3]]){g.strokeStyle=c;g.lineWidth=wd;for(const d of TI.u)g.stroke(new Path2D(d))}g.restore()}
     else{g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=13;line();head(12);  // 白い矢印に黒い縁(現在地の紺の矢印と区別)
      g.strokeStyle='#fff';g.fillStyle='#fff';g.lineWidth=7;line();head(8)}}}}
+ drawTrk(P,inV);
  /* 参考の軌跡(β0.27): 実際に走った線を細い黒の破線で重ねる。表示だけで、進み具合・定刻には使わない */
  if(REF&&refOn&&REF.length>1){const L=()=>{g.beginPath();let pv=false;for(const q of REF){if(!inV(q.x,q.y)){pv=false;continue}const p=P(q.x,q.y);if(pv)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);pv=true}g.stroke()};
   g.setLineDash([]);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=5;L();g.setLineDash([7,5]);g.strokeStyle='#111';g.lineWidth=2.5;L();g.setLineDash([])}
@@ -348,6 +348,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  if(RSP&&inV(RSP.x,RSP.y)){const p=P(RSP.x,RSP.y);g.fillStyle='#1f6fd1';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(p[0],p[1],11,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText('休',p[0],p[1]+4);g.textAlign='left'}
  for(const q of NOTE){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#facc15';g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(p[0],p[1]-8);g.lineTo(p[0]+8,p[1]);g.lineTo(p[0],p[1]+8);g.lineTo(p[0]-8,p[1]);g.closePath();g.fill();g.stroke();
   if(R<=800)lbl([q.n,p[0]+11,p[1]+4])}
+ drawMemo(P,inV,lbl);
  for(const q of OFF){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle='#111';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.rect(p[0]-7,p[1]-7,14,14);g.fill();g.stroke();lbl([q.n,p[0]+11,p[1]+4])}
  if(dbg&&R<=1600){g.setLineDash([4,4]);g.lineWidth=1.5;for(const q of DBR){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.strokeStyle=COL[q.t];g.beginPath();g.arc(p[0],p[1],q.r*k,0,7);g.stroke()}g.setLineDash([])} // 通過の判定範囲
  if(dbg)for(const q of ISS){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y);g.fillStyle=q.level==='error'?'#c9372c':'#f08c00';g.strokeStyle='#fff';g.lineWidth=2;
@@ -371,6 +372,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  const tap=e=>{if(!center())return;const w=toW(e),k=kk();
   if(dbg){let bi=null,bdi=22/k;for(const i of ISS){const d=Math.hypot(i.x-w.x,i.y-w.y);if(d<bdi){bdi=d;bi=i}}if(bi){showIssue(bi);return}} // デバッグ中は「!」の印を優先
   if(bal){closeBal();render()} // 何もない所をタップすると吹き出しを閉じる
+  {const m=memoAt(w,k);if(m){showMemo(m);return}if(memoSel)closeMemo()}
   let b=null,bd=22/k;for(const o of ALLP){const d=Math.hypot(o.x-w.x,o.y-w.y);if(d<bd){bd=d;b=o}}if(b)pick(b,false)};
  /* 長押し(0.6秒): 何もない所でも、その地点を目的地として選ぶ */
  const longPress=e=>{const w=toW(e);try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}
@@ -411,7 +413,7 @@ function placeBal(p,w,h){const b=$('bal'),r=$('cv').getBoundingClientRect();if(p
  let x=r.left+p[0]-bw/2;x=Math.max(r.left+6,Math.min(r.right-6-bw,x));let y=r.top+p[1]-bh-20;if(y<r.top+6)y=r.top+p[1]+18;
  b.style.left=Math.round(x)+'px';b.style.top=Math.round(y)+'px'}
 $('bal').onclick=()=>{closeBal();render()};addEventListener('scroll',()=>{if(bal)redraw()},{passive:true});
-function pick(o,move=true){const C=center();sel=o;follow=false;hold=true;vc=move?{x:o.x,y:o.y}:(C?{x:C.x,y:C.y}:{x:o.x,y:o.y});if(move)R=Math.min(R,400);$('ssN').textContent=o.n;$('ssD').textContent=(o.t==='pin'?'':TYN[o.t]+'・')+(pos?'ここから約'+fm(Math.hypot(o.x-pos.x,o.y-pos.y)):'');vis('ss',1);
+function pick(o,move=true){if(memoSel){memoSel=null;vis('mm',0)}const C=center();sel=o;follow=false;hold=true;vc=move?{x:o.x,y:o.y}:(C?{x:C.x,y:C.y}:{x:o.x,y:o.y});if(move)R=Math.min(R,400);$('ssN').textContent=o.n;$('ssD').textContent=(o.t==='pin'?'':TYN[o.t]+'・')+(pos?'ここから約'+fm(Math.hypot(o.x-pos.x,o.y-pos.y)):'');vis('ss',1);
  /* コースが通る地点なら「ここから再開」「ここから昼休み」を出す(往復で2回通るなら何回目かを選ぶ) */
  const v=sim?[]:passesAt(o),sv=$('ssV');sv.innerHTML='';v.forEach((s1,i)=>{const op=document.createElement('option');op.value=s1;op.textContent=(v.length>1?(i+1)+'回目の通過 ':'')+'('+(s1/1000).toFixed(1)+' km・定刻 '+fHM(plan(s1))+')';sv.appendChild(op)});
  if(v.length&&lastS!=null){let b=0;v.forEach((s1,i)=>{if(Math.abs(s1-lastS)<Math.abs(v[b]-lastS))b=i});sv.selectedIndex=b} // 今の位置に近い回を最初に選んでおく
@@ -449,6 +451,94 @@ let idx=LS.get('cn_idx')||{cur:null,list:[]},fmode=null,dbg=!!LS.get('cn_dbg'),M
 const dkey=()=>{const d=new Date();return d.getFullYear()+'-'+f2(d.getMonth()+1)+'-'+f2(d.getDate())};
 let day=dkey(),svS=null;
 const working=()=>{const w=LS.get('cn_work');return!!(w&&w.d===dkey())};
+/* ===== β0.31: 今日の軌跡(オレンジ・白いふち)を地図に重ねる ===== */
+let trkOn=LS.get('cn_trkv')!==false,TV0={d:null,n:0,xy:[]};
+function trkNow(){let t=typeof TRK!=='undefined'?TRK:null;if(!t){const c=LS.get('cn_trk');if(c&&c.d===dkey())t=c}return t&&t.d===dkey()?t:null}
+function drawTrk(P,inV){if(!trkOn||sim)return;const t=trkNow();if(!t||!t.c||t.c.length<6)return;
+ if(TV0.d!==t.d||t.c.length<TV0.n){TV0={d:t.d,n:0,xy:[]}}
+ for(let i=TV0.n;i+2<t.c.length;i+=3)TV0.xy.push({x:X(t.c[i+1]),y:Y(t.c[i])});TV0.n=t.c.length-(t.c.length%3);
+ const xy=TV0.xy;if(pos)xy.push(pos);const g=$('cv').getContext('2d');
+ const L=()=>{g.beginPath();let pv=null;for(const q of xy){const vis=inV(q.x,q.y);if(pv&&(vis||inV(pv.x,pv.y))&&Math.hypot(q.x-pv.x,q.y-pv.y)<300){const a=P(pv.x,pv.y),b=P(q.x,q.y);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}pv=q}g.stroke()};
+ g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=6;L();g.strokeStyle='#ea580c';g.lineWidth=3;L();if(pos)xy.pop()}
+$('trkv').checked=trkOn;$('trkv').onchange=()=>{trkOn=$('trkv').checked;LS.set('cn_trkv',trkOn);render()};
+
+/* ===== β0.31: 軌跡の保存(毎日自動)・一覧(☆・名前・削除・参考にする) =====
+   端末の大きい保存場所(IndexedDB)に1日1本ずつ残す。☆なしは60日で自動削除(参考にしている軌跡は消さない) */
+const TK_DAYS=60;let tdb=null;
+function tdbOpen(){if(tdb)return Promise.resolve(tdb);return new Promise((ok,ng)=>{try{const r=indexedDB.open('kawapato',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('tracks'))d.createObjectStore('tracks',{keyPath:'id'})};r.onsuccess=()=>{tdb=r.result;ok(tdb)};r.onerror=()=>ng(r.error)}catch(e){ng(e)}})}
+async function tdbDo(mode,fn){const d=await tdbOpen();return new Promise((ok,ng)=>{const tx=d.transaction('tracks',mode),st=tx.objectStore('tracks');let out;const r=fn(st);if(r)r.onsuccess=()=>{out=r.result};tx.oncomplete=()=>ok(out);tx.onerror=()=>ng(tx.error)})}
+const tkAll=()=>tdbDo('readonly',st=>st.getAll()).then(a=>a||[]).catch(()=>[]),tkGet=id=>tdbDo('readonly',st=>st.get(id)).catch(()=>null),tkPut=o=>tdbDo('readwrite',st=>st.put(o)),tkDel=id=>tdbDo('readwrite',st=>st.delete(id));
+const md=d=>{const p=d.split('-');return(+p[1])+'/'+(+p[2])};
+function tkKm(c){let m=0;for(let i=3;i+2<c.length;i+=3){const d=Math.hypot(X(c[i+1])-X(c[i-2]),Y(c[i])-Y(c[i-3]));if(d<300)m+=d}return m/1000}
+/* その日の軌跡を保存(同じ日・同じコースならより長いほうで上書き。名前と☆はそのまま) */
+async function tkSave(t){if(!t||!t.c||t.c.length<30)return;const cid=t.cid||idx.cur||'x',id=t.d+'_'+cid,o=await tkGet(id);
+ const c=idx.list.find(x=>x.id===cid),cn=t.cn||(c&&c.name)||'';
+ if(o&&o.c&&o.c.length>=t.c.length)return;
+ await tkPut({id,d:t.d,cid,cn,name:o&&o.name||(cn?cn+' ':'')+md(t.d),star:!!(o&&o.star),c:t.c.slice(),km:tkKm(t.c)}).catch(()=>{})}
+const refIds=()=>new Set(idx.list.map(c=>LS.get('cn_refid_'+c.id)).filter(Boolean));
+async function tkInit(){try{for(const k of['cn_trk_prev','cn_trk']){const t=LS.get(k);if(t&&t.d&&t.d!==dkey())await tkSave(t)}
+ const lim=Date.now()-TK_DAYS*864e5,rs=refIds();for(const o of await tkAll())if(!o.star&&!rs.has(o.id)&&new Date(o.d+'T12:00').getTime()<lim)await tkDel(o.id)}catch(e){}
+ loadRef();renderTk()}
+/* 参考の軌跡: コースごとに1本(cn_refid_コースID に軌跡のIDを入れる)。前の版の cn_ref_ も読めるように残す */
+async function loadRef(){REF=null;const cid=idx.cur;let r=null,lab='';
+ if(cid){const id=LS.get('cn_refid_'+cid);if(id){const o=await tkGet(id);if(o){r=o;lab=o.name}}if(!r){const old=LS.get('cn_ref_'+cid);if(old&&old.c){r=old;lab=old.d+'(前の版で保存)'}}}
+ if(r&&r.c&&r.c.length>3){REF=[];for(let i=0;i+1<r.c.length;i+=3)REF.push({x:X(r.c[i+1]),y:Y(r.c[i])})}
+ $('refI').textContent='このコースの参考の軌跡: '+(REF?lab:'なし');render()}
+let tkOnly=true;
+async function renderTk(){const box=$('tkL');if(!box)return;const t=trkNow();if(t&&working())await tkSave(t).catch(()=>{});
+ let a=await tkAll();const rid=idx.cur&&LS.get('cn_refid_'+idx.cur);if(tkOnly&&idx.cur)a=a.filter(o=>o.cid===idx.cur);
+ a.sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:0);box.innerHTML='';
+ if(!a.length){box.innerHTML='<div class="lab">保存された軌跡はまだありません(業務中に走ると、業務終了のときに自動で保存されます)</div>';return}
+ for(const o of a){const d=document.createElement('div');d.className='crow';
+  const st=document.createElement('button');st.type='button';st.className='star'+(o.star?' on':'');st.textContent=o.star?'★':'☆';st.setAttribute('aria-label','ブックマーク');
+  st.onclick=async()=>{o.star=!o.star;await tkPut(o);renderTk()};
+  const nm=document.createElement('b');nm.textContent=o.name;const inf=document.createElement('div');inf.className='lab';
+  inf.textContent=md(o.d)+'・'+(o.cn||'')+'・約'+(o.km||0).toFixed(1)+' km'+(o.id===rid?'・参考にしています':'')+(o.star?'':'・☆なしは'+TK_DAYS+'日で自動削除');
+  const cb=document.createElement('div');cb.className='cb';const B=(t,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;cb.appendChild(b)};
+  B('名前を変える',async()=>{const v=prompt('軌跡の名前',o.name);if(v==null||!v.trim())return;o.name=v.trim();await tkPut(o);renderTk();loadRef()});
+  if(o.id===rid)B('参考をやめる',()=>{LS.del('cn_refid_'+idx.cur);LS.del('cn_ref_'+idx.cur);renderTk();loadRef()});
+  else B('参考にする',()=>{if(!idx.cur){alert('先にコースを選んでください');return}if(o.cid!==idx.cur&&!confirm('別のコース('+(o.cn||'?')+')の軌跡です。いま選んでいるコースの参考にしますか?'))return;
+   LS.set('cn_refid_'+idx.cur,o.id);LS.del('cn_ref_'+idx.cur);renderTk();loadRef();$('msg').textContent='「'+o.name+'」を参考の軌跡にしました'});
+  B('消す',async()=>{if(!confirm('「'+o.name+'」を消しますか?(元に戻せません)'))return;await tkDel(o.id);for(const c of idx.list)if(LS.get('cn_refid_'+c.id)===o.id)LS.del('cn_refid_'+c.id);renderTk();loadRef()});
+  const hd=document.createElement('div');hd.className='tkh';hd.append(st,nm);d.append(hd,inf,cb);box.appendChild(d)}}
+$('tkOnly').checked=tkOnly;$('tkOnly').onchange=()=>{tkOnly=$('tkOnly').checked;renderTk()};
+$('tkSec').addEventListener('toggle',()=>{if($('tkSec').open)renderTk()});
+
+/* ===== β0.31: メモポイント(地図の長押しで追加。地図に表示、タップで見る・直す・消す。GPXで書き出し・読み込み) ===== */
+let MEMO=(LS.get('cn_memo')||[]).map(m=>({...m,x:X(m.lo),y:Y(m.la)})),memoSel=null,memoEd=null;
+const memoSave=()=>LS.set('cn_memo',MEMO.map(({id,la,lo,t,m,d})=>({id,la,lo,t,m,d})));
+function drawMemo(P,inV,lbl){const g=$('cv').getContext('2d');for(const q of MEMO){if(!inV(q.x,q.y))continue;const p=P(q.x,q.y),on=q===memoSel;
+ g.fillStyle=on?'#be185d':'#db2777';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(p[0],p[1]);g.arc(p[0],p[1]-13,on?10:8,Math.PI*.75,Math.PI*2.25);g.closePath();g.fill();g.stroke();
+ g.fillStyle='#fff';g.beginPath();g.arc(p[0],p[1]-13,3,0,7);g.fill();if(R<=800||on)lbl([q.t,p[0]+11,p[1]-9],'#9d174d')}}
+function memoAt(w,k){let b=null,bd=24/k;for(const q of MEMO){const d=Math.hypot(q.x-w.x,(q.y+13/k)-w.y);if(d<bd){bd=d;b=q}}return b}
+function showMemo(m){memoSel=m;closeSel();$('mmT').textContent=m.t;$('mmM').textContent=m.m||'';vis('mmM',!!m.m);$('mmD').textContent=md(m.d)+(pos?'・ここから約'+fm(Math.hypot(m.x-pos.x,m.y-pos.y)):'');vis('mm',1);render()}
+function closeMemo(){memoSel=null;vis('mm',0);render()}
+function memoForm(m,at){memoEd={m,at};$('meH').textContent=m?'メモを直す':'メモを追加';$('meT').value=m?m.t:'';$('meM').value=m?(m.m||''):'';$('meE').textContent='';vis('me',1);setTimeout(()=>$('meT').focus(),50)}
+$('meOk').onclick=()=>{const t=$('meT').value.trim();if(!t){$('meE').textContent='ひとことを入れてください';return}const mm=$('meM').value.trim();
+ if(memoEd.m){memoEd.m.t=t;memoEd.m.m=mm}else{const a=memoEd.at,o={id:Date.now().toString(36),la:a.la,lo:a.lo,t,m:mm,d:dkey(),x:X(a.lo),y:Y(a.la)};MEMO.push(o);memoSel=o}
+ memoSave();vis('me',0);if(memoSel)showMemo(memoSel);renderMemoList();render()};
+$('meNo').onclick=()=>vis('me',0);$('meT').oninput=()=>{$('meE').textContent=''};
+$('mmX').onclick=closeMemo;$('mmE').onclick=()=>{if(memoSel)memoForm(memoSel)};
+$('mmDel').onclick=()=>{if(!memoSel||!confirm('このメモを消しますか?\n「'+memoSel.t+'」'))return;MEMO=MEMO.filter(q=>q!==memoSel);memoSave();closeMemo();renderMemoList()};
+$('ssM').onclick=()=>{if(!sel)return;const la=+(sel.y/KY+43.22).toFixed(6),lo=+(sel.x/KX+141.78).toFixed(6);memoForm(null,{la,lo})};
+$('ssMh').onclick=()=>{if(!pos){$('msg').textContent='現在地がまだ分かりません';return}memoForm(null,{la:+(pos.y/KY+43.22).toFixed(6),lo:+(pos.x/KX+141.78).toFixed(6)})};
+function renderMemoList(){const box=$('mlL');if(!box)return;box.innerHTML='';if(!MEMO.length){box.innerHTML='<div class="lab">メモはまだありません(地図を長押しして「メモを追加」)</div>';return}
+ for(const m of MEMO.slice().sort((a,b)=>a.d<b.d?1:-1)){const d=document.createElement('div');d.className='crow';const b=document.createElement('b');b.textContent=m.t;const i=document.createElement('div');i.className='lab';i.textContent=md(m.d)+(m.m?'・'+m.m:'');
+  const cb=document.createElement('div');cb.className='cb';const B=(t,f)=>{const x=document.createElement('button');x.type='button';x.textContent=t;x.onclick=f;cb.appendChild(x)};
+  B('地図で見る',()=>{follow=false;hold=true;vc={x:m.x,y:m.y};R=Math.min(R,400);showMemo(m);$('cv').scrollIntoView({block:'center'})});
+  B('直す',()=>memoForm(m));B('消す',()=>{if(!confirm('このメモを消しますか?\n「'+m.t+'」'))return;MEMO=MEMO.filter(q=>q!==m);memoSave();if(memoSel===m)closeMemo();renderMemoList();render()});
+  d.append(b,i,cb);box.appendChild(d)}}
+const xe=t=>String(t).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]);
+$('mlOut').onclick=()=>{if(!MEMO.length){alert('書き出すメモがありません');return}
+ const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="kawapato" xmlns="http://www.topografix.com/GPX/1/1">\n'+MEMO.map(m=>' <wpt lat="'+m.la+'" lon="'+m.lo+'"><name>'+xe(m.t)+'</name>'+(m.m?'<desc>'+xe(m.m)+'</desc>':'')+'<time>'+m.d+'T00:00:00Z</time></wpt>').join('\n')+'\n</gpx>\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));a.download='kawapato_memo_'+dkey().replace(/-/g,'')+'.gpx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
+$('mlIn').onclick=()=>$('mlF').click();
+$('mlF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let n=0;try{const d=new DOMParser().parseFromString(await f.text(),'application/xml');if(d.querySelector('parsererror'))throw 0;
+ for(const w of d.getElementsByTagName('wpt')){const la=+(+w.getAttribute('lat')).toFixed(6),lo=+(+w.getAttribute('lon')).toFixed(6),g=k=>{const e=w.getElementsByTagName(k)[0];return e?e.textContent.trim():''};
+  const t=g('name')||'(名前なし)',m=g('desc')||g('cmt'),tm=g('time');if(!isFinite(la)||!isFinite(lo))continue;if(MEMO.some(q=>q.la===la&&q.lo===lo&&q.t===t))continue;
+  MEMO.push({id:Date.now().toString(36)+n,la,lo,t,m,d:/^\d{4}-\d\d-\d\d/.test(tm)?tm.slice(0,10):dkey(),x:X(lo),y:Y(la)});n++}}catch(x){alert('GPXファイルを読めませんでした');return}
+ memoSave();renderMemoList();render();alert(n+'件のメモを読み込みました')};
+renderMemoList();
 function saveProg(force){if(sim||lastS==null)return;if(!force&&svS!=null&&Math.abs(lastS-svS)<20)return;svS=lastS;LS.set('cn_prog',{d:dkey(),id:idx.cur,s:lastS,a:asked})}
 function loadProg(){const p=LS.get('cn_prog');if(!p)return;if(p.d!==dkey()){LS.del('cn_prog');return}
  if(p.id===idx.cur&&segs.length&&p.s!=null){lastS=p.s;lastOn=ptAt(p.s);asked=!!p.a;svS=p.s;fresh=true}}
@@ -547,16 +637,7 @@ function dbgInfo(){$('dbgI').classList.toggle('hide',!dbg);if(!dbg)return;if(!se
  $('dbgI').textContent=t.join('\n')}
 /* ===== 参考の軌跡(コースごとに1本。端末の中だけ) ===== */
 let REF=null,refOn=LS.get('cn_refv')!==false;
-function loadRef(){REF=null;const r=idx.cur&&LS.get('cn_ref_'+idx.cur);if(r&&r.c&&r.c.length>3){REF=[];for(let i=0;i+1<r.c.length;i+=3)REF.push({x:X(r.c[i+1]),y:Y(r.c[i])})}
- $('refI').textContent=r&&r.c?'このコースの参考の軌跡: '+r.d+'('+Math.round(r.c.length/3)+'点)':'このコースの参考の軌跡: なし'}
 $('refv').checked=refOn;$('refv').onchange=()=>{refOn=$('refv').checked;LS.set('cn_refv',refOn);render()};
-$('refS').onclick=()=>{if(!idx.cur){$('msg').textContent='先にコースを読み込んでください';return}
- let t=LS.get('cn_trk'),lab='今日';if(!t||!t.c||t.c.length<30){t=LS.get('cn_trk_prev');lab='前の日'}
- if(!t||!t.c||t.c.length<30){alert('記録された軌跡がまだありません(業務中に走ると記録されます)');return}
- const p=t.d.split('-'),d=(+p[1])+'/'+(+p[2]),c=curC();
- if(!confirm(lab+'('+d+')の軌跡を「'+c.name+'」の参考にしますか?'+(LS.get('cn_ref_'+idx.cur)?'\n(今の参考の軌跡は置き換わります)':'')))return;
- if(!LS.set('cn_ref_'+idx.cur,{d,c:t.c})){alert('この端末では保存できませんでした');return}loadRef();renderList();render();$('msg').textContent='参考の軌跡を保存しました'};
-$('refD').onclick=()=>{if(!idx.cur||!LS.get('cn_ref_'+idx.cur))return;if(!confirm('このコースの参考の軌跡を消しますか?'))return;LS.del('cn_ref_'+idx.cur);loadRef();renderList();render()};
 $('mapst').value=MST;$('mapst').onchange=()=>{MST=$('mapst').value;LS.set('cn_map',MST);render()};
 $('dbg').checked=dbg;$('dbg').onchange=()=>{dbg=$('dbg').checked;LS.set('cn_dbg',dbg);dbgInfo();renderList();render()};
 
@@ -602,7 +683,7 @@ function viewGps(){if(vw!=null||!navigator.geolocation){if(!navigator.geolocatio
 function stopView(){if(vw!=null)navigator.geolocation.clearWatch(vw);vw=null}
 function workStart(){dayCheck();stopView();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  LS.set('cn_work',{d:dkey(),t0:Date.now()});if(typeof npWork==='function')npWork('start');startGps();btnState();render()}
-function workEnd(){LS.del('cn_work');if(typeof npWork==='function')npWork('end');stopGps();if(resting)clearRest();showRB(false);
+function workEnd(){LS.del('cn_work');if(typeof npWork==='function')npWork('end');{const t=trkNow();if(t)tkSave(t).then(renderTk)}stopGps();if(resting)clearRest();showRB(false);
  $('msg').textContent='業務を終了しました。日報ボタンで今日の記録を見られます';btnState();render()}
 /* β0.24: 今日の記録をリセット(確認用)。業務中の印・進み具合・休憩・今日の日報を消す。コース・設定・前の日の日報は残す */
 $('reset').onclick=()=>{if(!confirm('今日の記録をリセットしますか?\n(業務中の印・進み具合・休憩・今日の日報が消えます。元に戻せません)'))return;
@@ -636,5 +717,5 @@ async function fetchGpx(url){try{const r=await fetch(url,{cache:'no-cache'});if(
 (async()=>{const s=LS.get('cn_gates');if(s&&s.length)W=s;else{W=await fetchGpx('data/bridges_gates.gpx');if(!W.length)$('msg').textContent='橋・樋門データ(data/bridges_gates.gpx)を読み込めませんでした'}buildPts();render()})();
 (async()=>{const s=LS.get('cn_offs');OFF=toPts(s&&s.length?s:await fetchGpx('data/offices.gpx'));render()})();
 fetchGpx('data/notes.gpx').then(a=>{NOTE=toPts(a);render()});
-btnState();if(working()&&lines.length&&LS.get('cn_terms')===TV)startGps(); // 業務中に閉じていたら、開いたときに自動で再開
+tkInit();btnState();if(working()&&lines.length&&LS.get('cn_terms')===TV)startGps(); // 業務中に閉じていたら、開いたときに自動で再開
 setInterval(render,1000);fitMap();
