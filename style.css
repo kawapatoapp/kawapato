@@ -256,8 +256,9 @@ body.mapfull .mnb#mnB{visibility:hidden}
 .hlr{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .chip{white-space:nowrap}
 /* β0.36 ダイヤ */
-.trow{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
-.trow>span:first-child{width:4em;font-weight:700}
-.trow input{width:7.4em}
+.trow{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto minmax(0,1fr) 2.6em;align-items:center;gap:4px;margin:6px 0} /* β0.39: 1行に収める */
+.trow>span:first-child{font-weight:700;white-space:nowrap}
+.trow input{width:100%;min-width:0;box-sizing:border-box;padding-left:6px;padding-right:2px}
+.trow .lab{white-space:nowrap;text-align:right}
 .trow input:disabled,#c_rp:disabled{opacity:.6}
 .hrsep{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}

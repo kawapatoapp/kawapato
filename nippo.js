@@ -108,7 +108,7 @@ function npEnd(D,i){const e=D.e;if(i<e.length-1)return e[i+1].t0;return D===NPD&
 const npS0=(D,i)=>{const r=D.e[i],p=D.e[i-1];return!isMark(r)&&p&&p.k==='start'?p.t0:r.t0};
 function npRender(){if($('nippo').classList.contains('hide'))return;const D=npData(),ok=D&&D.e&&D.e.length;
  const pv=LS.get('cn_nippo_prev');$('npSw').classList.toggle('hide',!pv&&npView==='cur');$('npSw').textContent=npView==='cur'?'前の日':'今日';
- if(D){const p=D.d.split('-'),w='日月火水木金土'[new Date(+p[0],p[1]-1,+p[2]).getDay()];$('npDate').textContent=(+p[1])+'/'+(+p[2])+'('+w+')'}else $('npDate').textContent='';
+ if(D){const p=D.d.split('-'),w='日月火水木金土'[new Date(+p[0],p[1]-1,+p[2]).getDay()];$('npDate').textContent=D.d+'('+w+')'}else $('npDate').textContent='';
  if(!ok){$('npKm').textContent='0.0 km';['npTm','npTw','npTr'].forEach(k=>$(k).textContent='0分');
   $('npL').innerHTML='<div class="lab" style="padding:12px 0">'+(npView==='cur'?'まだ記録がありません。GPSを始めると記録します(試走は記録しません)':'前の日の記録はありません')+'</div>';return}
  const sum={move:0,wait:0,rest:0};let km=0;

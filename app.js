@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.38 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.39 (2026-12-15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -503,7 +503,7 @@ const TK_DAYS=60;let tdb=null;
 function tdbOpen(){if(tdb)return Promise.resolve(tdb);return new Promise((ok,ng)=>{try{const r=indexedDB.open('kawapato',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('tracks'))d.createObjectStore('tracks',{keyPath:'id'})};r.onsuccess=()=>{tdb=r.result;ok(tdb)};r.onerror=()=>ng(r.error)}catch(e){ng(e)}})}
 async function tdbDo(mode,fn){const d=await tdbOpen();return new Promise((ok,ng)=>{const tx=d.transaction('tracks',mode),st=tx.objectStore('tracks');let out;const r=fn(st);if(r)r.onsuccess=()=>{out=r.result};tx.oncomplete=()=>ok(out);tx.onerror=()=>ng(tx.error)})}
 const tkAll=()=>tdbDo('readonly',st=>st.getAll()).then(a=>a||[]).catch(()=>[]),tkGet=id=>tdbDo('readonly',st=>st.get(id)).catch(()=>null),tkPut=o=>tdbDo('readwrite',st=>st.put(o)),tkDel=id=>tdbDo('readwrite',st=>st.delete(id));
-const md=d=>{const p=d.split('-');return(+p[1])+'/'+(+p[2])};
+const md=d=>String(d||''); // β0.39: 日付は年から(2026-12-15)
 function tkKm(c){let m=0;for(let i=3;i+2<c.length;i+=3){const d=Math.hypot(X(c[i+1])-X(c[i-2]),Y(c[i])-Y(c[i-3]));if(d<300)m+=d}return m/1000}
 /* その日の軌跡を保存(同じ日・同じコースならより長いほうで上書き。名前と☆はそのまま) */
 async function tkSave(t){if(!t||!t.c||t.c.length<30)return;const cid=t.cid||idx.cur||'x',id=t.d+'_'+cid,o=await tkGet(id);
@@ -587,7 +587,7 @@ function loadProg(){const p=LS.get('cn_prog');if(!p)return;if(p.d!==dkey()){LS.d
 function resetReal(){LS.del('cn_prog');LS.del('cn_rest');svS=null;const z={pos:null,heading:null,ref:null,lastS:null,lastOn:null,on:false,near0:null,guard:false,asked:false};pend=null;fresh=false;
  resting=false;RST=null;$('rest').classList.toggle('on',!!(sim&&sim.paused));showRB(false);if(sim)sim.save=z;else restore(z)}
 function dayCheck(){if(day===dkey())return;day=dkey();if(wid!=null&&!working())stopGps();resetReal();if(typeof btnState==='function')btnState();render()} // アプリを開いたとき・GPSを始めたときに確かめる
-const saveIdx=()=>LS.set('cn_idx',idx),curC=()=>idx.list.find(c=>c.id===idx.cur),today=()=>{const d=new Date();return(d.getMonth()+1)+'/'+d.getDate()};
+const saveIdx=()=>LS.set('cn_idx',idx),curC=()=>idx.list.find(c=>c.id===idx.cur),today=()=>dkey();
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* ファイル名からコース名: course_A_summer → A夏 */
@@ -633,7 +633,7 @@ function diaRender(){const c=curC(),k=diaK(),D=curDia();vis('cfgW',!!c);if(typeo
  $('cfgH').textContent='このコースのダイヤ('+(k==='k'?'規定':'運行')+')';const ro=k==='k';
  $('c_st').value=D.st||'';$('c_en').value=D.en||'';const ln=!(D.ls&&D.le);$('c_ln').checked=ln;$('c_ls').value=ln?'':D.ls;$('c_le').value=ln?'':D.le;
  for(const id of['c_st','c_en','c_ls','c_le','c_ln'])$(id).disabled=ro||((id==='c_ls'||id==='c_le')&&ln);
- $('c_ld').textContent=ln?'':'('+Math.round((hm(D.le)-hm(D.ls))/60)+'分)';
+ $('c_ld').textContent=ln?'':Math.round((hm(D.le)-hm(D.ls))/60)+'分';
  $('diaN').textContent=ro?'規定ダイヤは変更できません(設定 → 運用 → ダイヤ で「運行」にすると直せます)':'';
  $('rpL').textContent=typeof hiruOn==='function'&&hiruOn()?'昼ナビ開始地点':'昼休憩に入る地点'}
 ids.forEach(id=>$(id).onchange=()=>{const c=curC();if(!c)return;
