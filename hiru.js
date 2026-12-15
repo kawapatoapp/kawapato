@@ -205,7 +205,7 @@ function hpRender(){const box=$('hrSet');if(!box)return;const c=curC();vis('hrSe
  const g=sp&&u?hrC(hrK(hrPt(u.s),sp)):null,b=sp&&u?hrC(hrK(sp,hrPt(u.s))):null;
  const f=o=>o?(o.km).toFixed(1)+' km '+hrMin(o.sec):'未計算',fd=o=>o&&o.dk>=10?'うち道までのつなぎ '+fm(o.dk):'';
  $('hpG').textContent=f(g);$('hpGd').textContent=fd(g);$('hpB').textContent=f(b);$('hpBd').textContent=fd(b);
- $('hpP').textContent=PL&&PL.mode==='pt'?'定刻への反映: コースを出る '+fHM(PL.dm)+'(昼休憩 '+fHM(PL.ls)+' − 行き '+Math.round(PL.g/60)+'分)・コース再開 '+fHM(PL.ra)+'(昼休憩の終わり '+fHM(PL.le)+' ＋ 戻り '+Math.round(PL.b/60)+'分)'
+ $('hpP').textContent=PL&&PL.mode==='pt'&&!(g&&b)?'定刻への反映: ルートを計算すると、行き帰りの時間が入ります(今はコースを出る '+fHM(PL.dm)+'・コース再開 '+fHM(PL.ra)+')':PL&&PL.mode==='pt'?'定刻への反映: コースを出る '+fHM(PL.dm)+'(昼休憩 '+fHM(PL.ls)+' − 行き '+Math.round(PL.g/60)+'分)・コース再開 '+fHM(PL.ra)+'(昼休憩の終わり '+fHM(PL.le)+' ＋ 戻り '+Math.round(PL.b/60)+'分)'
   :PL&&!PL.lun?'定刻への反映: このダイヤは昼休憩なし':'定刻への反映: 昼ナビ開始地点を選ぶと、昼休憩の時刻に合わせて定刻を計算します';
  $('hpS').innerHTML=g&&b?'<span style="color:var(--ok)">✓ 保存済み '+md(g.d)+' '+npHM(g.t)+'(電波なしでも使える)</span>':'';
  $('hpC').textContent=g&&b?'ルートを計算し直す':'ルートを計算する';

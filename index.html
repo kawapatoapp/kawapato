@@ -65,17 +65,18 @@
 <div class="mbody">
 <section id="mp_c"><div id="cfgW" class="hide"><h3 id="cfgH">このコースのダイヤ</h3><div class="mcard">
 <div class="trow"><span>業務</span><input id="c_st" type="time"><span>–</span><input id="c_en" type="time"></div>
+<div class="lab" id="diaN"></div></div>
+<h3>昼</h3><div class="mcard">
 <div class="trow"><span>昼休憩</span><input id="c_ls" type="time"><span>–</span><input id="c_le" type="time"><span class="lab" id="c_ld"></span></div>
 <label class="sw"><span>昼休憩なし</span><input type="checkbox" id="c_ln"><i></i></label>
-<div class="lab" id="diaN"></div>
 <label><span id="rpL">昼休憩に入る地点</span>(橋・樋門の何回目の通過か)<br><select id="c_rp"></select></label>
-<div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div></div></div>
-<div id="hrSetW" class="hide"><h3>昼ナビ</h3><div class="mcard" id="hrSet">
+<div class="lab">通過の回数は、巡視(①②)と徒歩(⑤)の線で通った回だけ数えます(移動の線では数えません)</div>
+<div id="hrSetW" class="hide"><div class="hrsep" id="hrSet">
 <label>行き先<br><select id="hdS"></select></label><div class="lab" id="hdI"></div>
 <div class="hrg"><div><div class="lab">行き</div><b id="hpG">--</b><div class="lab" id="hpGd"></div></div><div><div class="lab">戻り</div><b id="hpB">--</b><div class="lab" id="hpBd"></div></div></div>
 <div class="lab" id="hpP"></div><div class="lab" id="hpS"></div>
 <div class="cb"><button id="hpC" type="button">ルートを計算する</button><button id="hpV" type="button">地図で見る</button></div><div class="lab" id="hpM"></div>
-<div style="margin-top:10px">その場で計算したルート <span class="lab" id="hpN"></span></div><div id="hpL"></div></div></div>
+<div style="margin-top:10px">その場で計算したルート <span class="lab" id="hpN"></span></div><div id="hpL"></div></div></div></div></div>
 <h3>コースの一覧</h3><div class="mcard" id="listCard"><div class="lab">コースは端末の中だけに保存されます</div><div id="clist"></div><button class="pri" id="cadd" type="button" style="width:100%;margin-top:8px">＋ コースを追加</button><input type="file" id="fl" style="display:none"><div class="lab" id="lmsg"></div></div></section>
 <section id="mp_t" class="hide"><div class="mcard"><div class="lab" id="refI"></div><div class="lab">このコースの軌跡です。毎日の軌跡は業務終了のときに自動で保存されます。☆を付けたものは消えません。☆なしは60日で自動削除(参考にしているものは残ります)</div></div><div id="tkL"></div></section>
 <section id="mp_m" class="hide"><div class="mcard"><div class="lab">自分用のメモ、または運転手どうしで共有したい場所を登録します<br>地図を長押しして「メモを追加」できます<br>旗を長押しで修正します<br>GPXで書き出して、ほかの人に渡せます</div>
@@ -90,15 +91,15 @@
 <label class="sw"><span>今日走った軌跡 <span style="color:#ea580c">━</span></span><input type="checkbox" id="trkv"><i></i></label>
 <label class="sw"><span>参考の軌跡 <span style="letter-spacing:-1px">╍</span></span><input type="checkbox" id="refv"><i></i></label>
 <label class="sw"><span>メモ <svg class="flg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M7 21V4" stroke="#dc2626" stroke-width="2"/><path d="M7.5 4L19 7.5 7.5 11Z" fill="#dc2626" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></span><input type="checkbox" id="memv"><i></i></label></div>
-<h3>昼ナビ</h3><div class="mcard">
+<h3>運用</h3><div class="mcard">
+<div style="margin-bottom:6px">ダイヤ</div><div class="seg" id="diaseg"><button type="button" data-v="k">規定(公式)</button><button type="button" data-v="u">運行(変更可)</button></div>
+<div class="lab" style="margin:4px 0 12px">規定は調書どおりの時刻(変更できません)。運行はコースタブで時刻を直せます</div>
 <label class="sw"><span>昼ナビを使う</span><input type="checkbox" id="hron"><i></i></label>
 <div id="hkW" class="hide"><div style="margin-top:10px">ルート計算のキー(openrouteservice)</div><div class="lab" id="hkS"></div>
 <input id="hkI" type="password" autocomplete="off" placeholder="キーを貼り付け" style="width:100%;margin-top:6px">
 <div class="cb"><button id="hkSv" type="button">保存</button><button id="hkT" type="button">接続テスト</button><button id="hkDel" type="button">キーを消す</button></div><div class="lab" id="hkM"></div>
 <div class="lab" style="margin-top:6px">ルートを計算するときだけ、出発点と行き先の2点の座標を openrouteservice(HeiGIT)に送ります。コースの線や現在地は送りません。キーはこの端末の中だけに保存します</div></div></div>
 <h3>確認用</h3><div class="mcard">
-<div style="margin-bottom:6px">ダイヤ</div><div class="seg" id="diaseg"><button type="button" data-v="k">規定(公式)</button><button type="button" data-v="u">運行(変更可)</button></div>
-<div class="lab" style="margin:4px 0 10px">規定は調書どおりの時刻(変更できません)。運行はコースタブで時刻を直せます</div>
 <label class="sw"><span>デバッグモード</span><input type="checkbox" id="dbg"><i></i></label>
 <pre class="dbg hide" id="dbgI"></pre>
 <div id="dbgX" class="hide"><button id="reset" type="button" style="width:100%;margin:6px 0;color:var(--bad)">今日の記録をリセット</button>

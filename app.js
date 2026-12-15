@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.37 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.38 (12/15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -634,7 +634,7 @@ function diaRender(){const c=curC(),k=diaK(),D=curDia();vis('cfgW',!!c);if(typeo
  $('c_st').value=D.st||'';$('c_en').value=D.en||'';const ln=!(D.ls&&D.le);$('c_ln').checked=ln;$('c_ls').value=ln?'':D.ls;$('c_le').value=ln?'':D.le;
  for(const id of['c_st','c_en','c_ls','c_le','c_ln'])$(id).disabled=ro||((id==='c_ls'||id==='c_le')&&ln);
  $('c_ld').textContent=ln?'':'('+Math.round((hm(D.le)-hm(D.ls))/60)+'分)';
- $('diaN').textContent=ro?'規定ダイヤは変更できません(設定 → ダイヤ で「運行」にすると直せます)':'';
+ $('diaN').textContent=ro?'規定ダイヤは変更できません(設定 → 運用 → ダイヤ で「運行」にすると直せます)':'';
  $('rpL').textContent=typeof hiruOn==='function'&&hiruOn()?'昼ナビ開始地点':'昼休憩に入る地点'}
 ids.forEach(id=>$(id).onchange=()=>{const c=curC();if(!c)return;
  if(id!=='c_rp'&&diaK()==='u'){const u={...(c.cfg.u||diaDef(c.src,c.name,'u'))},was=u.ls+'-'+u.le;u.st=$('c_st').value;u.en=$('c_en').value;
