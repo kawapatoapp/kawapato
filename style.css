@@ -236,3 +236,22 @@ body.mapfull .mnb#mnB{visibility:hidden}
 .seg4 button.on{background:none;color:var(--fg);font-weight:700}
 .seg4 button.on svg{border-color:var(--fg)}
 .flg{width:18px;height:18px;vertical-align:-3px}
+/* ===== β0.35 昼ナビ ===== */
+.hrh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:2px;white-space:nowrap;overflow:hidden}
+.hrh b{font-size:17px;overflow:hidden;text-overflow:ellipsis}
+#hrCard .num small{font-size:15px;font-weight:700}
+.hrl{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;white-space:nowrap;min-height:24px}
+.hrl>b{font-size:16px}
+.hrt{display:flex;align-items:center;gap:4px;color:var(--early);font-size:15px}
+.hrt svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hrt svg.m{transform:scaleX(-1)}
+.hrt.near{color:var(--late);font-size:18px}
+.hrt.near svg{width:32px;height:32px}
+.hrb{display:flex;align-items:center;gap:6px;margin-top:4px}
+.hrb .lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--late)}
+.hrb button{padding:6px 10px;font-size:15px;flex:none}
+.hrg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.hrg>div{border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.hrg b{font-size:18px}
+.hlr{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.chip{white-space:nowrap}
