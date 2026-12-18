@@ -56,7 +56,7 @@
 <div class="card hide" id="sp"><input id="sq" type="search" placeholder="橋・樋門の名前の一部(例: 開勇)" autocomplete="off"><div id="sr"></div></div>
 <div class="hide" id="fsb"></div>
 <div class="lab" id="msg"></div>
-<div class="crs"><b id="cname"></b><button id="csetB" type="button">コース設定 ›</button></div>
+<div class="crs"><b id="cname" class="hide"></b><select id="cpick" aria-label="コースを切り替え"></select><button id="cpickL" type="button" class="cpk hide"><span id="cpickT"></span><span aria-hidden="true">▾</span></button><button id="caddB" type="button" class="hide">＋ コースを追加</button><button id="csetB" type="button">設定 ›</button></div>
 <div class="card hide" id="me"><b id="meH">メモを追加</b><label>ひとこと(必須)<input id="meT" type="text" maxlength="20" placeholder="ゲート施錠あり"></label><label>詳しいメモ(なくてもよい)<textarea id="meM" rows="3"></textarea></label><div class="lab" id="meE" style="color:var(--bad)"></div><div class="cb"><button class="pri" id="meOk" type="button">保存</button><button id="meMv" type="button">場所を動かす</button><button id="meNo" type="button">やめる</button></div></div>
 
 </main>

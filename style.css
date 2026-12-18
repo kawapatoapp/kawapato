@@ -262,3 +262,10 @@ body.mapfull .mnb#mnB{visibility:hidden}
 .trow .lab{white-space:nowrap;text-align:right}
 .trow input:disabled,#c_rp:disabled{opacity:.6}
 .hrsep{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+/* β0.40 コースの切り替え */
+#cpick,.cpk{flex:1;min-width:0;font-size:17px;font-weight:700;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;text-overflow:ellipsis}
+.cpk{display:flex;justify-content:space-between;align-items:center;gap:6px;opacity:.6;text-align:left}
+.cpk>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#caddB{flex:1}
+#csetB{flex:none}
+.cpk.hide{display:none}

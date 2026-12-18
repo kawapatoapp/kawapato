@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.39 (2026-12-15)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.40 (2026-12-18)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -620,7 +620,7 @@ async function readPick(f){const out={courses:[],gates:null,offs:null};
  return out}
 function saveC(c,o){if(!LS.set('cn_c_'+c.id,o.D))return false;c.src=o.src;c.v=2;c.date=today();c.km=Math.round(lenOf(o.D)/1000);c.ni=o.D.issues.length;
  if(!c.cfg||Array.isArray(c.cfg)||c.cfg.v!==3)c.cfg=defCfg(o.src,c.name);return true}
-function head(){if(typeof diaRender==='function'&&typeof curDia==='function')try{diaRender()}catch(e){}const c=curC();$('cname').textContent=c?c.name+'('+c.km+' km)':'コースがまだありません';if($('mnCur'))$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':''}
+function head(){if(typeof diaRender==='function'&&typeof curDia==='function')try{diaRender()}catch(e){}const c=curC();$('cname').textContent=c?c.name+'('+c.km+' km)':'コースがまだありません';cpRender();if($('mnCur'))$('mnCur').textContent=c?'使用中: '+c.name+'('+c.km+' km)':''}
 function renderList(){$('clist').innerHTML=idx.list.map(c=>'<div class="crow"><b>'+esc(c.name)+'</b> <span class="lab">'+c.km+' km・読込 '+c.date+'</span>'+(c.v!==2?' <span class="chip" style="color:var(--bad);font-size:12px">古い形式・要読み直し</span>':'')+(dbg&&c.ni?' <span class="chip" style="color:#f08c00;font-size:12px">⚠'+c.ni+'</span>':'')+(LS.get('cn_ref_'+c.id)?' <span class="lab">参考：'+LS.get('cn_ref_'+c.id).d+'</span>':'')+(c.id===idx.cur?' <span class="chip" style="color:var(--ok);font-size:12px">使用中</span>':'')+'<div class="cb">'+(c.id===idx.cur?'':'<button data-a="use" data-id="'+c.id+'">使う</button>')+'<button data-a="ren" data-id="'+c.id+'">名前変更</button><button data-a="rel" data-id="'+c.id+'">読み直し</button><button data-a="del" data-id="'+c.id+'">削除</button></div></div>').join('')||'<div class="lab">コースがまだありません</div>'}
 function showList(v){if(v){renderList();if($('menu').classList.contains('hide'))mnOpen('c');else mnShow('c')}else if(!$('menu').classList.contains('hide'))mnClose()} // β0.33: コースの一覧はメニューのコースタブの中。コースを選んだらメニューを閉じて地図に戻る
 function selectCourse(id){if(sim)stop();const c=idx.list.find(x=>x.id===id),D=c&&LS.get('cn_c_'+id);
@@ -645,6 +645,15 @@ ids.forEach(id=>$(id).onchange=()=>{const c=curC();if(!c)return;
  if(id==='c_rp')c.cfg={...c.cfg,rest:$('c_rp').value};
  saveIdx();diaRender();updPlan();render()});
 $('csetB').onclick=()=>mnOpen('c');
+/* β0.40: メイン画面の下でコースを切り替える(業務中・試走中は切り替えない) */
+function cpRender(){const sel=$('cpick');if(!sel)return;const L=idx.list,c=curC(),lock=working()||!!sim;
+ vis('caddB',!L.length);vis('cpick',L.length&&!lock);vis('cpickL',L.length&&lock);
+ sel.innerHTML='';for(const o of L){const e=document.createElement('option');e.value=o.id;e.textContent=o.name+'('+o.km+' km)';sel.appendChild(e)}
+ if(c)sel.value=c.id;$('cpickT').textContent=c?c.name+'('+c.km+' km)':''}
+$('cpick').onchange=()=>{const id=$('cpick').value;if(working()||sim){$('msg').textContent='業務中・試走中にはコースを変更できません';cpRender();return}
+ if(id&&id!==idx.cur&&selectCourse(id))$('msg').textContent='コースを「'+curC().name+'」に切り替えました';else cpRender()};
+$('cpickL').onclick=()=>{$('msg').textContent='業務中・試走中にはコースを変更できません'};
+$('caddB').onclick=()=>mnOpen('c');
 $('cadd').onclick=()=>{fmode={t:'add'};$('fl').value='';$('fl').click()};
 $('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id,c=idx.list.find(x=>x.id===id);if(!c)return;
  if(b.dataset.a==='use')selectCourse(id);
@@ -719,7 +728,7 @@ async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e)
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;dayCheck();if(wid!=null||simT)lock()});
 /* ===== 業務(業務開始〜業務終了のあいだだけGPSを使い、日報を記録する) =====
    業務中の状態は日付つきで端末に保存。アプリを閉じても、同じ日なら開いたときに自動でGPSを再開する。日付が変わったら業務外 */
-function btnState(){const b=$('go');b.classList.remove('wk0','wk1','wk2');
+function btnState(){cpRender();const b=$('go');b.classList.remove('wk0','wk1','wk2');
  if(sim){b.classList.add('wk2');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>試走終了'}
  else if(working()){b.classList.add('wk1');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>業務終了'}
  else{b.classList.add('wk0');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>業務開始'}
