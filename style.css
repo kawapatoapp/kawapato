@@ -269,3 +269,24 @@ body.mapfull .mnb#mnB{visibility:hidden}
 #caddB{flex:1}
 #csetB{flex:none}
 .cpk.hide{display:none}
+/* ===== β0.41 ===== */
+.hd .top{gap:6px}
+.ir{gap:6px}#prog{font-size:16px}#prog small{font-size:12px}
+.mid small{font-size:.5em}
+/* 昼休憩目安: カードの高さはそのまま、行の間を詰めて一番下に1行 */
+#lgd{display:none;font-size:14px;line-height:18px;font-weight:700;color:#0e7490;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg1 #lgd{display:block;position:absolute;left:14px;right:14px;bottom:5px}.lg1.ic .np{margin-top:-2px}.lg1 #nd2{line-height:1.2;min-height:0}
+/* 昼ナビのカード: 1行減らして低くする(その分、地図が広がる) */
+.ic#hrCard{height:150px}
+#hrV{font-size:16px;font-weight:700;flex:none}
+.hrb{margin-top:4px;min-height:38px}.hrb>#hrF{flex:1;font-size:14px;line-height:1.3;white-space:nowrap}
+.hrb .hrt{flex:1;white-space:nowrap;font-size:20px;font-weight:700}.hrb .hrt svg{width:30px;height:30px;display:block}
+.hrb .hrt.near{font-size:25px;font-weight:800}.hrb .hrt.near svg{width:36px;height:36px}
+.hrt.hide{display:none}.hrb .lab:empty{display:none}
+/* 日報: 昼休み中の走行・メーター */
+.npb.lun{background:#0e9fbf}.npr2{border-top-style:dashed}
+#npO{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:0 0 10px}#npO b{font-size:18px}
+.odl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.odl button{padding:4px 10px;font-size:14px}
+#odo{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + env(safe-area-inset-top,0px)) 16px 16px}#odo.hide{display:none}
+#odo .card{width:100%;max-width:360px;margin:0}#odo b{font-size:19px}.odr{display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:18px}
+#odI{flex:1;min-width:0;font-size:28px;font-weight:800;padding:8px 10px;text-align:right}

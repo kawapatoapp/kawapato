@@ -24,24 +24,24 @@
 <div class="ovf"><button class="pri" id="tok" type="button">同意して始める</button><button id="tclose" class="pri hide" type="button">閉じる</button></div></div>
 <div id="nippo" class="ov hide"><h2>日報 <span id="npDate"></span></h2><div class="tx">
 <div class="nps"><div><div class="lab">走行距離(目安)</div><b id="npKm"></b></div><div><div class="lab">走行</div><b id="npTm"></b></div><div><div class="lab">待機</div><b id="npTw"></b></div><div><div class="lab">休憩</div><b id="npTr"></b></div></div>
-<div id="npL"></div></div>
+<div id="npO"></div><div id="npL"></div></div>
 <div class="ovf"><button id="npSw" type="button">前の日</button><button class="pri" id="npX" type="button">閉じる</button></div></div>
+<div id="odo" class="hide"><div class="card"><b id="odH">開始メーター</b><div class="lab" id="odS"></div><div class="odr"><input id="odI" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span>km</span></div><div class="lab" id="odE" style="color:var(--bad)"></div><div class="cb"><button class="pri" id="odOk" type="button">OK</button><button id="odNo" type="button">あとで</button></div><div class="lab">日報の画面から、あとで入れたり直したりできます</div></div></div>
 <header class="hd"><div class="top"><div class="lg"><img src="images/logo.webp" alt="かわぱと！ 河川巡視アプリ"><small id="ver"></small></div><span class="chip" id="chip">待機中</span><span id="clock"></span><button id="mnB" class="mnb" type="button" aria-label="メニュー" title="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></header>
 <main>
 <div id="info">
 <div class="card ic" id="onCard">
 <div class="ir"><div><div class="lab" id="dlab">予定より</div><div class="num" id="delta">--</div></div><div style="text-align:center"><div class="lab">速度</div><div class="num"><span id="spd">--</span><span class="lim hide" id="lim"></span></div></div><div style="text-align:right"><div class="lab">進捗</div><b id="prog">--</b></div></div>
-<div class="np"><div style="min-width:0;flex:1"><div id="nxl"><span class="lab">次：</span><b id="nx">--</b></div><div id="nd1"></div><div id="nd2"></div></div><div class="tn hide" id="tn"></div></div>
+<div class="np"><div style="min-width:0;flex:1"><div id="nxl"><span class="lab">次：</span><b id="nx">--</b></div><div id="nd1"></div><div id="nd2"></div></div><div class="tn hide" id="tn"></div></div><div id="lgd"></div>
 <div class="hide" id="bigT"><canvas id="bgC"></canvas><div class="bgR"><div class="bgL" id="bgL"></div><div class="bgD" id="bgD"></div><div class="bgBar"><div id="bgB"></div></div></div></div></div>
-<div class="card ic hide" id="restCard"><div class="lab" id="rLab">休憩中(経過)</div><div class="mid" id="rEl">0:00</div>
+<div class="card ic hide" id="restCard"><div class="lab" id="rLab">休憩中(経過)</div><div class="mid" id="rEl">0分</div>
 <div class="row"><div><div class="lab">再開予定</div><b id="rRe">--:--</b></div></div><div class="lab" id="rNt"></div></div>
 <div class="card ic hide" id="offCard"><div class="lab" id="tgLab">戻り地点</div>
 <div class="mid"><svg class="arrow" id="arr" viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21Z" fill="currentColor"/></svg><span id="tgDist">--</span></div>
 <div class="row"><div><div class="lab">向き</div><b id="tgDir">--</b></div><div><div class="lab">そこの予定</div><b id="tgPlan">--:--</b></div><div><div class="lab">速度</div><b id="spd2">--</b></div></div></div>
 <div class="card ic hide" id="hrCard"><div class="hrh"><b id="hrD"></b><span class="lab" id="hrV"></span></div>
 <div class="ir"><div><div class="lab" id="hrRL">残り</div><div class="num" id="hrR">--</div></div><div style="text-align:center"><div class="lab" id="hrEL">到着予想</div><div class="num" id="hrE">--:--</div></div><div style="text-align:right"><div class="lab">速度</div><div class="num" id="hrS">--</div></div></div>
-<div class="hrl"><b id="hrF"></b><span class="hrt hide" id="hrT"><span id="hrTi"></span><b id="hrTl"></b> <span id="hrTd"></span></span></div>
-<div class="hrb"><span class="lab" id="hrM"></span><button id="hrG" type="button">Googleマップ</button><button id="hrRc" type="button" class="hide">再計算</button><button id="hrB" type="button" class="hide pri">戻りのナビを始める</button></div></div>
+<div class="hrb"><b id="hrF"></b><span class="hrt hide" id="hrT"><span id="hrTi"></span><span id="hrTd"></span></span><span class="lab" id="hrM"></span><button id="hrG" type="button">Google</button><button id="hrRc" type="button" class="hide">再計算</button><button id="hrB" type="button" class="hide pri">戻りのナビを始める</button></div></div>
 </div>
 <div id="mapw"><canvas id="cv"></canvas><div class="bal hide" id="bal"><b></b><div></div></div>
 <div class="card hide" id="mvB"><b>旗を動かす</b> <span class="lab">地図を動かして、真ん中の十字を新しい場所に合わせてください</span><div class="cb"><button class="pri" id="mvOk" type="button">ここに決定</button><button id="mvNo" type="button">やめる</button></div></div>

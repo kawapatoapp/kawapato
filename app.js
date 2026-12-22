@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.40 (2026-12-18)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.41 (2026-12-22)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -27,6 +27,7 @@ const GUARD=3000;        // 休憩明けは、休憩前の位置から前後こ�
 const JUMP=400,JOK=150;  // 今の位置からこれ(m)より遠い所へコース上の位置が飛ぶときは、その線に沿ってJOK(m)走り続けたときだけ認める(寄り道・交差での飛びを防ぐ)
 const TURN_NEAR=80;      // 次の曲がりの四角を黄色にする距離(m)
 const REST_BACK=300;     // 休憩は、始めた位置の前後この距離(m)のコースに戻ったときだけ自動で終わる(β0.27)
+const LUN_PRE=40*60,LUN_MIN=40*60000,LUN_SHOW=30*60; // 昼の時間帯とみなす前倒し(秒)/昼休みとみなす休憩の長さ(ミリ秒)/昼休憩目安を出し始める時間(秒)
 const BACK_MS=20000;
 const AHEAD=1000,CHEV=80,TURN_SHOW=1500; // 強調する先の距離/向きの印の間隔/曲がりの矢印を地図に出す距離(m)     // 地図を指で動かしたあと、自動で現在地に戻るまでの時間
 const RMIN=50,RMAX=51200;// 地図の表示半径(m)の範囲
@@ -115,13 +116,14 @@ function updPlan(){const D=curDia(),key=$('c_rp').value,r=RC.find(o=>o.key===key
     const rp=PL?(PL.ov?PL.ov.s:PL.rs):null;if(rp!=null)RSP={...ptAt(rp),n:PL.ov?PL.ov.n:(r?r.n:'')}}}}
  $('warn').textContent=w.join(' / ');dbgInfo();if(typeof hpRender==='function')hpRender()}
 function plan(s){if(!PL)return null;const t=tbAt(s);
- if(PL.ov&&s>PL.ov.s+1)return PL.ov.ra+(t-tbAt(PL.ov.s))*PL.ov.k2;
- if(PL.mode==='pt')return s>PL.rs+1?PL.ra+(t-tbAt(PL.rs))*PL.k2:PL.st+t*PL.k1;
+ const dn=typeof hiruDone==='function'&&hiruDone()?300:-1; // 昼が済んだら、昼の地点の少し手前(300m以内)から午後の定刻で数える
+ if(PL.ov&&s>PL.ov.s-dn)return PL.ov.ra+(t-tbAt(PL.ov.s))*PL.ov.k2;
+ if(PL.mode==='pt')return s>PL.rs-dn?PL.ra+(t-tbAt(PL.rs))*PL.k2:PL.st+t*PL.k1;
  return PL.st+t*PL.k}
 function depart(s){if(!PL)return null;if(PL.ov&&Math.abs(s-PL.ov.s)<300)return PL.ov.ra;if(PL.mode==='pt'&&Math.abs(s-PL.rs)<300)return PL.ra;return plan(s)} // 休憩明けにコースを再開すべき時刻
 
 const f2=n=>String(n).padStart(2,'0'),fHM=t=>t==null?'--:--':f2(Math.floor(t/3600)%24)+':'+f2(Math.floor(t%3600/60)),fMS=t=>Math.floor(t/60)+':'+f2(Math.round(t%60));
-const fDur=t=>{t=Math.max(0,Math.floor(t));return t>=3600?Math.floor(t/3600)+':'+f2(Math.floor(t%3600/60))+':'+f2(t%60):Math.floor(t/60)+':'+f2(t%60)};
+const fEl=t=>Math.max(0,Math.floor(t/60)),fElH=t=>fEl(t)+'<small>分</small>'; // β0.41: 経過時間は「65分」(時刻の 16:08 と見分けるため、コロンは使わない)
 const fH=t=>Math.floor(t/3600)+'時間'+f2(Math.round(t%3600/60))+'分';
 const dirs=['北','北東','東','南東','南','南西','西','北西'],rdirs=['前','右前','右','右後ろ','後ろ','左後ろ','左','左前']; // rdirs=進んでいる向きから見た方向
 var vw=null; // β0.28: 業務外の現在地表示用のGPS(起動直後の描画でも使うので先頭で宣言)
@@ -148,18 +150,26 @@ function calcTurns(){turns=[];if(flat.length<2)return;const ST=5,S1=flat[flat.le
  for(let i=0;i<U.length;){let best=U[i],k=i+1;while(k<U.length&&U[k].s-U[k-1].s<=30){if(U[k].sc>best.sc)best=U[k];k++}
   turns=turns.filter(o=>Math.abs(o.s-best.s)>=40);turns.push({s:best.s,t:180});i=k}
  turns.sort((a,b)=>a.s-b.s);
- turns.forEach(o=>{const a=Math.abs(o.t);o.c=a>=150?'u':a>=113?135:a>=68?90:45;o.r=o.t>0});
+ /* β0.41: Uターンは「同じ道を引き返す所」だけ。別の道や橋へ鋭角に入る所は、鋭い左・右(135)にする。
+    前後60m・90mの点どうしが近い(短いひげの先端は前後25m・40m)=同じ道とみなす */
+ const P0=s=>s<0||s>S1?null:ptAt(s),sep=(s,d)=>{const a=P0(s-d),b=P0(s+d);return a&&b?Math.hypot(a.x-b.x,a.y-b.y):1e9};
+ const isBack=s=>(sep(s,60)<=18&&sep(s,90)<=25)||(sep(s,25)<=9&&sep(s,40)<=12);
+ /* 曲がる側(+1=右): 来た向きに対して、出ていく線がどちら側にあるか。重なっていて決められなければ0 */
+ const side=(s,ds,mn)=>{let sum=0;for(const d of ds){const a=P0(s-d),b=P0(s+d),a2=P0(s-d+10);if(!a||!b||!a2)continue;const hx=a2.x-a.x,hy=a2.y-a.y,L=Math.hypot(hx,hy);if(L<1)continue;sum+=((b.x-a.x)*hy-(b.y-a.y)*hx)/L/ds.length}return Math.abs(sum)<mn?0:Math.sign(sum)};
+ turns.forEach(o=>{const a=Math.abs(o.t);o.c=a>=150?'u':a>=113?135:a>=68?90:45;
+  if(o.c==='u'){if(isBack(o.s)){o.r=side(o.s,[20,35,50],3)>=0}else{o.c=135;o.r=(side(o.s,[20,30,40],1)||Math.sign(o.t))>0;o.t=140*(o.r?1:-1)}} // 線が離れていれば帰りの線のある側、重なっていれば右回り
+  else o.r=o.t>0});
  /* 線の端の重なり(行き過ぎて少し戻る手描きの誤差)は、強い曲がりが60m以内に2つ続く形になるので、組にして取り除く。
     β0.24: ただし同じ向き(右・右、左・左)に続く2つは、回り込むUターンなので1つのUターンにまとめる(逆向きの組だけ取り除く) */
  const bad=new Set();for(let i=0;i+1<turns.length;i++){const a=turns[i],b=turns[i+1];if(bad.has(a))continue;
-  if(b.s-a.s<60&&Math.abs(a.t)>=68&&Math.abs(b.t)>=68&&Math.sign(a.t)===Math.sign(b.t)&&Math.abs(a.t)+Math.abs(b.t)>=150){a.c='u';a.t=180*Math.sign(a.t);a.r=a.t>0;bad.add(b);i++;continue}
+  if(b.s-a.s<60&&Math.abs(a.t)>=68&&Math.abs(b.t)>=68&&Math.sign(a.t)===Math.sign(b.t)&&Math.abs(a.t)+Math.abs(b.t)>=150&&isBack((a.s+b.s)/2)){a.c='u';a.t=180*Math.sign(a.t);a.r=a.t>0;bad.add(b);i++;continue}
   if(b.s-a.s<60&&Math.abs(a.t)>=113&&Math.abs(b.t)>=113){bad.add(a);bad.add(b)}}
  turns=turns.filter(o=>!bad.has(o))}
 const TI={45:['M8 21V13l8-8','M10.5 5H16v5.5'],90:['M7 21V9h11','M14 5l4 4-4 4'],135:['M7 21V9l10 10','M11.5 19H17v-5.5'],u:['M6 21V9a5 5 0 0 1 10 0v10','M12.5 15.5 16 19l3.5-3.5']};
 /* β0.30: 曲がる直前の大きな案内。β0.31: 曲がるまで約20秒(速さが分からない・遅いときは55m)。右の矢印アイコンはやめて、コースの形を大きく描く。
    80m手前で右の四角を黄色にするのはやめた(大きな案内が合図の代わり) */
 const BIG_SEC=20,BIG_M0=55;let bigS=null,bigD=0;
-const TLAB=(o)=>{const lr=o.r?'右':'左';return o.c==='u'?'Uターン':o.c==45?'斜め'+lr+'へ':o.c==135?lr+'に大きく曲がる':lr+'に曲がる'};
+const TLAB=(o)=>{const lr=o.r?'右':'左';return o.c==='u'?'Uターン':o.c==45?'斜め'+lr+'へ':o.c==135?'鋭く'+lr+'へ':lr+'に曲がる'};
 function bigTurn(off){const e=$('bigT');if(!e)return;
  const o=!off&&lastOn&&!isRest()?turns.find(x=>x.s>lastOn.s+2):null;
  if(!o){if(bigS!=null){bigS=null;e.classList.add('hide')}return}
@@ -184,7 +194,7 @@ function drawBig(o){const cv=$('bgC');if(!cv)return;const dpr=devicePixelRatio||
 function showTurn(){const tn=$('tn'),o=turns.find(x=>x.s>lastOn.s+2);
  if(!o){tn.classList.add('hide');return}
  const d=o.s-lastOn.s,p=TI[o.c];tn.classList.remove('hide');
- tn.innerHTML='<svg class="'+(o.c!=='u'&&!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg><b>'+fm(d)+'</b>';tn.setAttribute('aria-label','次の曲がりまで '+fm(d))}
+ tn.innerHTML='<svg class="'+(!o.r?'m':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+p[0]+'"/><path d="'+p[1]+'"/></svg><b>'+fm(d)+'</b>';tn.setAttribute('aria-label','次の曲がりまで '+fm(d))}
 
 /* ===== 現在地の更新 ===== */
 function setPos(x,y,hd){pos={x,y};
@@ -221,17 +231,17 @@ function showRB(v){$('rb').classList.toggle('hide',!v);if(v){const hn=hrOnF();$(
    休憩中はコースの線を通っても進み具合を動かさない */
 /* β0.25: ⏸ で「休憩」「待機」「記録しない」を選ぶ。どれも進み具合を止める一時停止で、違いは日報への記録だけ(k=rest/wait/none) */
 /* β0.27: 「記録しない」はなくした(前の版で保存された none は待機として扱う)。待機は走り出したら自動で終わる(nippo.js)。休憩は前後REST_BACK mに戻ったら終わる */
-const RK={rest:['休憩中','var(--early)'],wait:['待機中','var(--late)']},rk=()=>RST&&(RST.k==='wait'||RST.k==='none')?'wait':'rest';
+const RK={rest:['休憩中','var(--ok)'],wait:['待機中','var(--late)']},rk=()=>RST&&(RST.k==='wait'||RST.k==='none')?'wait':'rest';
 function startRest(at,k,noNp){if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
  const s0=at!=null?at:lastS,away=!!(pos&&segs.length&&nearest(pos.x,pos.y).m>80);k=RK[k]?k:'rest';
  RST={id:idx.cur,s:s0,t0:Date.now(),away,k};LS.set('cn_rest',RST);
  if(!noNp){if(k==='rest'&&typeof npRest==='function')npRest();else if(k==='wait'&&typeof npSetK==='function')npSetK('wait')} // 昼ナビは日報を動きに任せる(動けば走行、止まれば休憩) // 日報に記録(記録しないときは何もしない)
- resting=true;pend=null;showRB(false);vis('stc',0);$('rest').classList.add('on');render()}
+ resting=true;pend=null;showRB(false);vis('stc',0);$('rest').classList.add('on');if(k==='rest'&&typeof npLunch==='function')npLunch(true);render()}
 function restWatch(x,y){if(!RST)return;const r=nearest(x,y);
  if(!RST.away){if(r.m>80){RST.away=true;LS.set('cn_rest',RST)}return}
  if(r.m<=35&&(RST.s==null||r.c.some(h=>Math.abs(h.s-RST.s)<=REST_BACK))){endRest();$('msg').textContent='コースに戻ったので休憩を終わりました'}}
-function endRest(){resting=false;LS.del('cn_rest');if(RST&&RST.s!=null){lastS=RST.s;lastOn=ptAt(RST.s);guard=true;on=false}RST=null;$('rest').classList.remove('on');saveProg(true);render()}
-function clearRest(){resting=false;RST=null;LS.del('cn_rest');$('rest').classList.remove('on')}
+function endRest(){if(resting&&typeof npLunch==='function')npLunch(false);resting=false;LS.del('cn_rest');if(RST&&RST.s!=null){lastS=RST.s;lastOn=ptAt(RST.s);guard=true;on=false}RST=null;$('rest').classList.remove('on');saveProg(true);render()}
+function clearRest(){if(resting&&typeof npLunch==='function')npLunch(false);resting=false;RST=null;LS.del('cn_rest');$('rest').classList.remove('on')}
 /* ===== ここから再開・ここから昼休み(地図で選んだ橋・樋門や長押しの地点) =====
    その地点をコースが通る回(往復なら2回)を候補にし、選んだ回の位置に進み具合を合わせる */
 function passesAt(o){if(!segs.length)return[];let v;
@@ -265,15 +275,36 @@ const stK=()=>{const c=typeof npCur==='function'&&NPD?npCur():null;return c?c.k:
 const limV=()=>{if(!lastOn||!lines.length)return null;const L=lines[lastOn.li];return L&&L.sp?Math.round(L.sp):null}; // いま走っている区間の規定速度
 /* 規定速度の丸は区間の線と同じ色(β0.25)。仮つなぎは直前の線の区分の色。黄(②)だけ数字を黒に */
 const limS=()=>{let li=lastOn?lastOn.li:-1;while(li>0&&!lines[li].cl)li--;const c=li>=0&&lines[li].cl||0;return'background:'+LCOL[c]+';color:'+(c===2?'#111':'#fff')};
-function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns)+':'+f2(now.getSeconds());
+/* β0.41: ⏸を押さずに止まっているとき(日報が待機)も、⏸の待機と同じカードを出す。走り出したら(10秒で約20m)画面だけ先に戻す */
+const autoWait=()=>!sim&&working()&&stK()==='wait'&&!(typeof npMoving==='function'&&npMoving());
+/* 休憩の再開予定: 昼の時間帯の休憩なら、昼休憩の終わり＋戻りの時間(直線の1.3倍を50km/hで見積もり)。それ以外はその地点の定刻 */
+const backSec=()=>{if(!pos||!RST||RST.s==null)return 0;const p=ptAt(RST.s),d=Math.hypot(p.x-pos.x,p.y-pos.y);return d<300?0:d*1.3/(50/3.6)};
+const lunchRest=()=>{if(!RST||RST.h||rk()!=='rest'||!PL||!PL.lun)return false;const d=new Date(RST.t0),t=d.getHours()*3600+d.getMinutes()*60;return t>=PL.ls-LUN_PRE&&t<PL.le&&!(typeof hiruDone==='function'&&hiruDone()&&!RST.ld)};
+const restRe=()=>PL&&lunchRest()&&!(PL.ov&&Math.abs(RST.s-PL.ov.s)<300)?PL.le+backSec():depart(RST.s);
+/* 40分以上休んだら、その日の昼休みとみなす: 午後の定刻を休んだ地点から引き直し、いつもの地点でも聞かない(昼ナビのオン・オフに関係なく) */
+function lunchCheck(){if(!isRest()||!RST||RST.ld||RST.s==null||Date.now()-RST.t0<LUN_MIN||!lunchRest())return;
+ RST.ld=true;LS.set('cn_rest',RST);LS.set('cn_hdone',dkey());LS.set('cn_hday',{d:dkey(),cid:idx.cur,s:RST.s,g:0,b:Math.round(backSec()),n:''});asked=true;saveProg(true);updPlan()}
+/* ===== 昼休憩目安(β0.41。昼ナビを使うときだけ) =====
+   この先の地点のうち、「今のペースで通過する時刻＋そこから行き先までの時間(50km/h)」が昼休憩の始まりに間に合う、一番先の地点を探す。30分前から出し、過ぎたら消す */
+let LG={t:0,v:null};
+function lunchGuide(ns){if(Date.now()-LG.t<5000)return LG.v;LG={t:Date.now(),v:null};
+ if(!hrOnF()||sim||!on||lastS==null||!PL||!PL.lun||ns<PL.ls-LUN_SHOW||ns>=PL.ls||(typeof hiruDone==='function'&&hiruDone()))return null;
+ const sp=typeof hrSpot==='function'?hrSpot():null;if(!sp)return null;const D={x:X(sp.lo),y:Y(sp.la)},k=PL.mode==='pt'?PL.k1:PL.k,tb0=tbAt(lastS);
+ const go=s=>{const p=ptAt(s);let t=Math.hypot(p.x-D.x,p.y-D.y)*1.3/(50/3.6);if(typeof hrRoadSec==='function'){const u=hrRoadSec(s);if(u!=null)t=u}return t};
+ const lim=PL.rs!=null&&PL.rs>lastS?PL.rs:T;let b=null;for(let s=lastS;s<=lim;s+=100){const tp=ns+(tbAt(s)-tb0)*k;if(tp>PL.ls)break;if(tp+go(s)<=PL.ls)b={s,m:Math.floor((tp-ns)/60)}}
+ if(!b)return null;let w=null;for(const q of WP)if(!w||Math.abs(q.s-b.s)<Math.abs(w.s-b.s))w=q;
+ const n=w&&Math.abs(w.s-b.s)<=3000?w.n.replace(/^[(（][^)）]*[)）]\s*/,'')+'付近':(b.s/1000).toFixed(1)+' km付近';
+ return LG.v='昼休憩目安 '+(b.m<1?'まもなく':b.m+'分後')+'('+n+')'}
+function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();$('clock').textContent=fHM(ns);
  if(!follow&&!hold&&pos&&!PTR.size&&Date.now()-lastTouch>BACK_MS){follow=true;vc=null} // 指で動かしたあと一定時間で現在地に戻る
  const lb=$('loc');lb.classList.toggle('on',follow&&!!pos);lb.classList.toggle('na',!pos&&(working()||!!sim)); // 現在地ボタン: 追っているとき真ん中が●、動かしたときは空、現在地がないときは薄く
  const chip=$('chip');chip.style.fontSize='';
  if(isRest()&&RST.h&&typeof hiruRender==='function'&&hiruRender()){bigTurn(true);draw(null);return}
  vis('hrCard',0);
- if(isRest()){bigTurn(true);const K=RK[rk()];vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';$('rNt').textContent=rk()==='wait'?'走り出すと自動で終わります(⏸でも終了)':'元の場所(前後300m)に戻ると自動で終わります(⏸でも終了)';
-  $('rEl').textContent=fDur((Date.now()-RST.t0)/1000);$('rRe').textContent=RST.s!=null?fHM(depart(RST.s)):'--:--';
-  fsBar('<span style="color:'+K[1]+'">'+K[0]+' '+$('rEl').textContent+'</span>','再開予定 '+$('rRe').textContent);draw(null);return}
+ const aw=!isRest()&&autoWait();
+ if(isRest()||aw){bigTurn(true);const wt=aw||rk()==='wait',K=RK[wt?'wait':'rest'],t0=aw?npCur().t0:RST.t0,s0=aw?lastS:RST.s,re=s0==null?null:wt?plan(s0):restRe();vis('onCard',0);vis('offCard',0);vis('restCard',1);chip.textContent=K[0];chip.style.color=K[1];$('rLab').textContent=K[0]+'(経過)';$('rNt').textContent=aw?'走り出すと自動で終わります':wt?'走り出すと自動で終わります(⏸でも終了)':'元の場所(前後300m)に戻ると自動で終わります(⏸でも終了)';
+  const el=(Date.now()-t0)/1000;$('rEl').innerHTML=fElH(el);$('rRe').textContent=fHM(re);
+  fsBar('<span style="color:'+K[1]+'">'+K[0]+' '+fEl(el)+'分</span>','再開予定 '+$('rRe').textContent);draw(null);return}
  vis('restCard',0);if(!on||!pos)bigTurn(true);
  if(!pos){chip.textContent=working()?'業務中':'業務外';chip.style.color=working()?'var(--ok)':'var(--mut)';fsBar(working()?'GPSの電波を待っています':(vw!=null?'GPSの電波を待っています':'現在地ボタンで現在地を表示します'),'');draw();return}
  if(!working()&&!sim){vis('onCard',0);vis('offCard',0);chip.textContent='業務外';chip.style.color='var(--mut)';fsBar('業務外(現在地だけ表示)','');draw();return} // β0.28: 業務外は現在地を地図に出すだけ
@@ -281,9 +312,9 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
  if(sim){chip.textContent=sim.paused?'試走：一時停止中':'試走中';chip.style.color='var(--early)'}
  else if(!working()){chip.textContent='業務外';chip.style.color='var(--mut)'}
  else{const k=stK(); // 状態の丸は表示だけ。待機・休憩の記録中はコース外でもそちらを出す
-  if(k==='wait'||k==='rest'){chip.textContent=RK[k][0];chip.style.color=RK[k][1]}
+  if(k==='rest'){chip.textContent=RK[k][0];chip.style.color=RK[k][1]}
   else if(!on){chip.textContent='コース外';chip.style.color='var(--late)'}
-  else{chip.textContent='走行中';chip.style.color='var(--ok)'}}
+  else{chip.textContent='走行中';chip.style.color='var(--early)'}}
  let tg=null;
  if(on){const p0=plan(lastOn.s),e=$('delta');
   if(p0==null){e.textContent='--';e.style.color='';e.classList.remove('ontime');DM.m=null}
@@ -293,8 +324,8 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   nxt=WP.find(w=>w.s>lastOn.s+10)||endPt();$('nx').textContent=nxt?nxt.n:'このコースのポイントは終了'; // β0.27: ポイントが終わったら事務所を最後のポイントに
   if(nxt){const pn=plan(nxt.s);$('nd1').textContent=fm(nxt.s-lastOn.s)+'　'+(pn==null||p0==null?'--:--':fHM(pn+(sim?sim.dv:ns-p0)));$('nd2').textContent='定刻 '+fHM(pn)}
   else{$('nd1').textContent='';$('nd2').textContent=''}
-  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();bigTurn();$('prog').textContent=(lastOn.s/1000).toFixed(1)+' / '+(T/1000).toFixed(0)+' km';
-  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():'')+(limV()!=null?' <span class="lim" style="'+limS()+'">'+limV()+'</span>':''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>':'')}
+  $('spd').innerHTML=spdH();const lv=limV();$('lim').textContent=lv==null?'':lv;$('lim').style.cssText=limS();vis('lim',lv!=null);showTurn();bigTurn();$('prog').innerHTML=(lastOn.s/1000).toFixed(1)+'/'+(T/1000).toFixed(0)+'<small> km</small>';const lg=lunchGuide(ns);$('lgd').textContent=lg||'';$('onCard').classList.toggle('lg1',!!lg);
+  fsBar('<span style="color:'+(e.style.color||'inherit')+'">'+esc(e.textContent.replace(/(遅れ|早い)$/,' $1'))+'</span>'+(spdT()?'　'+spdT():'')+(limV()!=null?' <span class="lim" style="'+limS()+'">'+limV()+'</span>':''),nxt?'次：'+esc(nxt.n)+'　'+esc($('nd1').textContent)+'　<span class="lab">'+esc($('nd2').textContent)+'</span>'+(lg?'<br><span style="color:#0e7490">'+esc(lg)+'</span>':''):'')}
  else{let lab,ts;
   if(lastOn){const atEnd=!guard&&lines[lastOn.li].s1-lastOn.s<40&&lastOn.li<lines.length-1;
    if(atEnd){tg=lines[lastOn.li+1].pts[0];lab='次の区間の入口';ts=tg.s}else{tg=lastOn;lab=guard?'戻り地点(休憩前の位置)':'戻り地点';ts=lastOn.s}}
@@ -304,6 +335,7 @@ function render(){const now=new Date(),ns=now.getHours()*3600+now.getMinutes()*6
   $('tgDir').textContent=heading==null?dirs[Math.round(b/45)%8]+'(北が上)':rdirs[Math.round((((b-heading)%360)+360)%360/45)%8];$('arr').style.transform='rotate('+(b-(heading||0))+'deg)';$('tgPlan').textContent=fHM(guard?depart(ts):plan(ts));$('spd2').innerHTML=spdH();
   fsBar('<span style="color:var(--late)">コース外</span> '+esc(lab)+' '+$('tgDist').textContent+' '+$('tgDir').textContent+(spdT()?'　'+spdT():''),'')}
  draw(tg)}
+let infoH=0;setInterval(()=>{const h=$('info').offsetHeight;if(!fs&&h&&h!==infoH){infoH=h;fitMap()}},400); // 情報カードの高さが変わったら地図の高さを合わせる
 function fsBar(a,b){if(fs)$('fsb').innerHTML='<div>'+a+'</div>'+(b?'<div style="font-size:15px">'+b+'</div>':'')}
 
 /* ===== 地図 ===== */
@@ -354,7 +386,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
     const line=()=>{g.beginPath();g.moveTo(S[0][0],S[0][1]);for(let i=1;i<L-2;i++)g.lineTo(S[i][0],S[i][1]);g.stroke()};
     const ang=Math.atan2(S[L-1][1]-S[L-3][1],S[L-1][0]-S[L-3][0]),head=(w)=>{g.save();g.translate(S[L-1][0],S[L-1][1]);g.rotate(ang);g.beginPath();g.moveTo(w,0);g.lineTo(-w*1.1,-w);g.lineTo(-w*1.1,w);g.closePath();g.fill();g.restore()};
     if(o.c==='u'){const a0=pts[0],a1=pts[Math.min(5,L-1)],A0=P(a0.x,a0.y),A1=P(a1.x,a1.y),M=P(ptAt(o.s).x,ptAt(o.s).y);  // Uターンは形がつぶれるのでアイコンで描く
-     g.save();g.translate(M[0],M[1]);g.rotate(Math.atan2(A1[0]-A0[0],-(A1[1]-A0[1])));g.scale(1.6,1.6);g.translate(-12,-14);
+     g.save();g.translate(M[0],M[1]);g.rotate(Math.atan2(A1[0]-A0[0],-(A1[1]-A0[1])));g.scale(o.r?1.6:-1.6,1.6);g.translate(-12,-14);
      for(const[c,wd]of[['#111827',6],['#fff',3]]){g.strokeStyle=c;g.lineWidth=wd;for(const d of TI.u)g.stroke(new Path2D(d))}g.restore()}
     else{g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=13;line();head(12);  // 白い矢印に黒い縁(現在地の紺の矢印と区別)
      g.strokeStyle='#fff';g.fillStyle='#fff';g.lineWidth=7;line();head(8)}}}}
@@ -400,6 +432,7 @@ function draw(tg){const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv
  /* 長押し(0.6秒): 何もない所でも、その地点を目的地として選ぶ */
  const longPress=e=>{if(mvM)return;const w=toW(e);try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}
   {const m=memoAt(w,kk());if(m){memoSel=m;memoForm(m);render();return}} // β0.32: 旗の上の長押しは、そのメモを直す
+  if(pos&&!sim&&Math.hypot(w.x-pos.x,w.y-pos.y)*kk()<=30){const q={x:pos.x,y:pos.y};pick({n:'現在地',t:'pin',cur:1,x:q.x,y:q.y,la:+(q.y/KY+43.22).toFixed(6),lo:+(q.x/KX+141.78).toFixed(6)},false);return} // β0.41: 現在地の印の近く(指1本分)なら、押した瞬間の現在地に合わせる
   pick({n:'地図で選んだ地点',t:'pin',x:w.x,y:w.y,la:+(w.y/KY+43.22).toFixed(6),lo:+(w.x/KX+141.78).toFixed(6)},false)};
  cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}PTR.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;
   if(PTR.size===1){multi=false;t0=Date.now();const ev={clientX:e.clientX,clientY:e.clientY};cancelLP();lpT=setTimeout(()=>{lpT=null;if(PTR.size===1&&moved<8&&!multi){t0=0;longPress(ev)}},600)}else{multi=true;cancelLP()}});
@@ -437,7 +470,7 @@ function placeBal(p,w,h){const b=$('bal'),r=$('cv').getBoundingClientRect();if(p
  let x=r.left+p[0]-bw/2;x=Math.max(r.left+6,Math.min(r.right-6-bw,x));let y=r.top+p[1]-bh-20;if(y<r.top+6)y=r.top+p[1]+18;
  b.style.left=Math.round(x)+'px';b.style.top=Math.round(y)+'px'}
 $('bal').onclick=()=>{closeBal();render()};addEventListener('scroll',()=>{if(bal)redraw()},{passive:true});
-function pick(o,move=true){if(memoSel){memoSel=null;vis('mm',0)}const C=center();sel=o;follow=false;hold=true;vc=move?{x:o.x,y:o.y}:(C?{x:C.x,y:C.y}:{x:o.x,y:o.y});if(move)R=Math.min(R,400);$('ssN').textContent=o.n;$('ssD').textContent=(o.t==='pin'?'':TYN[o.t]+'・')+(pos?'ここから約'+fm(Math.hypot(o.x-pos.x,o.y-pos.y)):'');vis('ss',1);
+function pick(o,move=true){if(memoSel){memoSel=null;vis('mm',0)}const C=center();sel=o;follow=false;hold=true;vc=move?{x:o.x,y:o.y}:(C?{x:C.x,y:C.y}:{x:o.x,y:o.y});if(move)R=Math.min(R,400);$('ssN').textContent=o.n;$('ssD').textContent=o.cur?'':(o.t==='pin'?'':TYN[o.t]+'・')+(pos?'ここから約'+fm(Math.hypot(o.x-pos.x,o.y-pos.y)):'');vis('ss',1);
  /* コースが通る地点なら「ここから再開」「ここから昼休み」を出す(往復で2回通るなら何回目かを選ぶ) */
  const v=sim?[]:passesAt(o),sv=$('ssV');sv.innerHTML='';v.forEach((s1,i)=>{const op=document.createElement('option');op.value=s1;op.textContent=(v.length>1?(i+1)+'回目の通過 ':'')+'('+(s1/1000).toFixed(1)+' km・定刻 '+fHM(plan(s1))+')';sv.appendChild(op)});
  if(v.length&&lastS!=null){let b=0;v.forEach((s1,i)=>{if(Math.abs(s1-lastS)<Math.abs(v[b]-lastS))b=i});sv.selectedIndex=b} // 今の位置に近い回を最初に選んでおく
@@ -491,10 +524,10 @@ let trkOn=LS.get('cn_trkv')!==false,TV0={d:null,n:0,xy:[]};
 function trkNow(){let t=typeof TRK!=='undefined'?TRK:null;if(!t){const c=LS.get('cn_trk');if(c&&c.d===dkey())t=c}return t&&t.d===dkey()?t:null}
 function drawTrk(P,inV){if(!trkOn||sim)return;const t=trkNow();if(!t||!t.c||t.c.length<6)return;
  if(TV0.d!==t.d||t.c.length<TV0.n){TV0={d:t.d,n:0,xy:[]}}
- for(let i=TV0.n;i+2<t.c.length;i+=3)TV0.xy.push({x:X(t.c[i+1]),y:Y(t.c[i])});TV0.n=t.c.length-(t.c.length%3);
- const xy=TV0.xy;if(pos)xy.push(pos);const g=$('cv').getContext('2d');
- const L=()=>{g.beginPath();let pv=null;for(const q of xy){const vis=inV(q.x,q.y);if(pv&&(vis||inV(pv.x,pv.y))&&Math.hypot(q.x-pv.x,q.y-pv.y)<300){const a=P(pv.x,pv.y),b=P(q.x,q.y);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}pv=q}g.stroke()};
- g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=6;L();g.strokeStyle='#ea580c';g.lineWidth=3;L();if(pos)xy.pop()}
+ for(let i=TV0.n;i+2<t.c.length;i+=3)TV0.xy.push({x:X(t.c[i+1]),y:Y(t.c[i]),t:t.c[i+2]});TV0.n=t.c.length-(t.c.length%3);
+ const xy=TV0.xy,lz=hrOnF()&&t.l||[],isL=q=>lz.some(z=>q.t>=z[0]&&(z[1]==null||q.t<=z[1]));if(pos)xy.push({x:pos.x,y:pos.y,t:86399});const g=$('cv').getContext('2d');
+ const L=f=>{g.beginPath();let pv=null;for(const q of xy){const vis=inV(q.x,q.y);if(pv&&(vis||inV(pv.x,pv.y))&&Math.hypot(q.x-pv.x,q.y-pv.y)<300&&(!f||f(q))){const a=P(pv.x,pv.y),b=P(q.x,q.y);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}pv=q}g.stroke()};
+ g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=6;L();g.strokeStyle='#ea580c';g.lineWidth=3;L();if(lz.length){g.strokeStyle='#0e9fbf';g.lineWidth=3.5;L(isL)}if(pos)xy.pop()} // β0.41: 昼休み中に走った分は水色(昼ナビを使うときだけ)
 $('trkv').checked=trkOn;$('trkv').onchange=()=>{trkOn=$('trkv').checked;LS.set('cn_trkv',trkOn);render()};
 
 /* ===== β0.31: 軌跡の保存(毎日自動)・一覧(☆・名前・削除・参考にする) =====
@@ -751,12 +784,12 @@ function viewGps(){if(vw!=null||!navigator.geolocation){if(!navigator.geolocatio
   e=>{$('msg').textContent=e.code==1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません。屋外で再度お試しください'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000})}
 function stopView(){if(vw!=null)navigator.geolocation.clearWatch(vw);vw=null}
 function workStart(){dayCheck();stopView();if(!lines.length){$('msg').textContent='先にコースを読み込んでください';return}
- LS.set('cn_work',{d:dkey(),t0:Date.now()});if(typeof npWork==='function')npWork('start');startGps();btnState();render()}
-function workEnd(){LS.del('cn_work');if(typeof npWork==='function')npWork('end');{const t=trkNow();if(t)tkSave(t).then(renderTk)}stopGps();if(resting)clearRest();showRB(false);
- $('msg').textContent='業務を終了しました。日報ボタンで今日の記録を見られます';btnState();render()}
+ LS.set('cn_work',{d:dkey(),t0:Date.now()});if(typeof npWork==='function')npWork('start');startGps();btnState();render();if(typeof odoAsk==='function')odoAsk('s')}
+function workEnd(auto){LS.del('cn_work');if(typeof npWork==='function')npWork('end');{const t=trkNow();if(t)tkSave(t).then(renderTk)}stopGps();if(resting)clearRest();showRB(false);
+ $('msg').textContent='業務を終了しました。日報ボタンで今日の記録を見られます';btnState();render();if(!auto&&typeof odoAsk==='function')odoAsk('e')} // 自動で終了したときはメーターを聞かない
 /* β0.24: 今日の記録をリセット(確認用)。業務中の印・進み具合・休憩・今日の日報を消す。コース・設定・前の日の日報は残す */
 $('reset').onclick=()=>{if(!confirm('今日の記録をリセットしますか?\n(業務中の印・進み具合・休憩・今日の日報が消えます。元に戻せません)'))return;
- if(sim)stop();LS.del('cn_work');stopGps();resetReal();if(typeof npReset==='function')npReset();if(typeof hiruReset==='function')hiruReset();vis('stc',0);vis('wq',0);
+ if(sim)stop();LS.del('cn_work');stopGps();resetReal();if(typeof npReset==='function')npReset();if(typeof hiruReset==='function')hiruReset();LS.del('cn_hday');LS.del('cn_hdone');updPlan();vis('stc',0);vis('wq',0);
  btnState();$('msg').textContent='今日の記録をリセットしました';render()};
 /* 試走をやめる(業務中ならGPSと記録はそのまま続く)。試走前の実際の走行の状態に戻す */
 function stop(){if(simT)clearInterval(simT);simT=null;$('sim').classList.remove('on');
@@ -786,4 +819,4 @@ async function fetchGpx(url){try{const r=await fetch(url,{cache:'no-cache'});if(
 (async()=>{const s=LS.get('cn_gates');if(s&&s.length)W=s;else{W=await fetchGpx('data/bridges_gates.gpx');if(!W.length)$('msg').textContent='橋・樋門データ(data/bridges_gates.gpx)を読み込めませんでした'}buildPts();render()})();
 (async()=>{const s=LS.get('cn_offs');OFF=toPts(s&&s.length?s:await fetchGpx('data/offices.gpx'));render()})();
 tkInit();btnState();if(working()&&lines.length&&LS.get('cn_terms')===TV)startGps(); // 業務中に閉じていたら、開いたときに自動で再開
-setInterval(render,1000);fitMap();
+setInterval(render,1000);setInterval(lunchCheck,5000);fitMap();
