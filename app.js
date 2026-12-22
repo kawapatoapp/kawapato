@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const VER='β0.41 (2026-12-22)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
+const VER='β0.42 (2026-12-22)';$('ver').textContent=VER;if($('sv'))$('sv').textContent=VER; // バージョン表示はここだけ直す(ロゴ横・オープニング画面の両方に反映)
 const KX=111320*Math.cos(43.22*Math.PI/180),KY=110540,X=o=>(o-141.78)*KX,Y=a=>(a-43.22)*KY;
 const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -692,7 +692,7 @@ $('clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=
  if(b.dataset.a==='use')selectCourse(id);
  else if(b.dataset.a==='ren'){const n=prompt('コースの名前',c.name);if(n&&n.trim()){c.name=n.trim();saveIdx();head();renderList()}}
  else if(b.dataset.a==='rel'){fmode={t:'rel',id};$('fl').value='';$('fl').click()}
- else if(b.dataset.a==='del'&&confirm('「'+c.name+'」を削除しますか?(端末の中のコースデータが消えます)')){LS.del('cn_c_'+id);LS.del('cn_ref_'+id);idx.list=idx.list.filter(x=>x.id!==id);
+ else if(b.dataset.a==='del'&&confirm('「'+c.name+'」を削除しますか?(端末の中のコースデータが消えます)')){LS.del('cn_c_'+id);LS.del('cn_ref_'+id);{const R=LS.get('cn_hroad');if(R){for(const k in R)if(k.startsWith(id+'|'))delete R[k];LS.set('cn_hroad',R)}}idx.list=idx.list.filter(x=>x.id!==id);
   if(idx.cur===id){if(resting)clearRest();idx.cur=null;saveIdx();if(!idx.list.some(x=>x.v===2&&selectCourse(x.id))){setCourse(null);head()}}else saveIdx();showList(true);head()}};
 $('fl').onchange=async e=>{const f=e.target.files[0];if(!f||!fmode)return;const m=fmode;$('lmsg').textContent='読み込み中…';
  try{const P=await readPick(f),bad=[],C=[];let extra='';
@@ -749,7 +749,8 @@ head();if(!(idx.cur&&selectCourse(idx.cur))){if(!idx.list.some(x=>x.v===2&&selec
 (()=>{const r=LS.get('cn_rest'),rd=r&&r.t0?new Date(r.t0):null,rk=rd?rd.getFullYear()+'-'+f2(rd.getMonth()+1)+'-'+f2(rd.getDate()):'';loadProg();
  if(r&&rk===dkey()&&r.id===idx.cur&&segs.length){RST=r;resting=true;if(r.s!=null){lastS=r.s;lastOn=ptAt(r.s)}$('rest').classList.add('on')}else if(r)LS.del('cn_rest')})();
 
-const TV='2026-12-15b'; // 規約の版(β0.35: ルート計算で2点の座標を送ることを追記。β0.36: 機能の名前を出さない書き方に)。変えると全員に再同意の画面が出る
+const TV='2026-12-22'; // β0.42: 道を外れたときの引き直しで現在地を送ることを追記
+// 前の版: 2026-12-15b // 規約の版(β0.35: ルート計算で2点の座標を送ることを追記。β0.36: 機能の名前を出さない書き方に)。変えると全員に再同意の画面が出る
 function showTerms(ro){$('terms').classList.remove('hide');$('tok').classList.toggle('hide',!!ro);$('tclose').classList.toggle('hide',!ro);$('tx').scrollTop=0}
 $('tok').onclick=()=>{LS.set('cn_terms',TV);$('terms').classList.add('hide');if(working()&&lines.length)startGps()};
 $('tclose').onclick=()=>$('terms').classList.add('hide');

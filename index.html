@@ -13,14 +13,14 @@
 <p><b>1. このアプリについて</b><br>河川巡視の補助のために、kawapatoapp(個人の開発者)が作ったアプリです。国や自治体などの公式サービスではありません。</p>
 <p><b>2. 安全</b><br>運転中は操作せず、停車してから操作してください。道路交通法、現地の指示、立入規制を守ってください。進入できるかどうかは、その場で自分で判断してください。</p>
 <p><b>3. 表示は目安です</b><br>予定時刻、距離、ポイントの位置には、GPSと地図の誤差が含まれます。ベータ版のため、正確さや動作は保証しません。</p>
-<p><b>4. データの扱い</b><br>コース、設定、同意の記録は、あなたの端末の中だけに保存され、外部のサーバーには送られません。位置情報も端末の中で処理します。ただし、ルート計算の機能を使うときだけ、出発点と行き先の2点の座標を、ルート計算サービスの openrouteservice(HeiGIT、ドイツ)に送ります。コースの線や現在地は送りません。</p>
+<p><b>4. データの扱い</b><br>コース、設定、同意の記録は、あなたの端末の中だけに保存され、外部のサーバーには送られません。位置情報も端末の中で処理します。ただし、ルート計算の機能を使うときだけ、出発点と行き先の2点の座標を、ルート計算サービスの openrouteservice(HeiGIT、ドイツ)に送ります。案内中に道を外れて計算し直すときは、出発点としてそのときの現在地を送ります。コースの線や走った道は送りません。</p>
 <p><b>5. 地図</b><br>国土地理院の地図を表示します(出典:国土地理院)。表示した範囲の地図画像を取得する通信が発生します(通信料は利用者の負担です)。ルートの計算には openrouteservice を使っています(© openrouteservice by HeiGIT | Data from OpenStreetMap)。</p>
 <p><b>6. コースデータの管理</b><br>読み込んだコースデータは、利用者が所属先の取り決めに従って管理してください。端末の紛失や、他の人への共有にご注意ください。</p>
 <p><b>7. 禁止事項</b><br>このアプリを無断で転載・再配布しないでください。</p>
 <p><b>8. 免責</b><br>このアプリの利用で生じた事故、遅延、データの消失などについて、作者は責任を負いません。</p>
 <p><b>9. 変更</b><br>規約は予告なく変更することがあります。変更後は、もう一度同意をお願いします。</p>
 <p><b>10. お問い合わせ</b><br>ご意見や不具合の報告は、メール(<span id="tmail"></span>)でお送りください。メニューの「設定」にある「お問い合わせ」からも送れます。</p>
-<p class="lab">作者:kawapatoapp / 制定:2026年11月29日 / 改定:2026年12月15日</p></div>
+<p class="lab">作者:kawapatoapp / 制定:2026年11月29日 / 改定:2026年12月22日</p></div>
 <div class="ovf"><button class="pri" id="tok" type="button">同意して始める</button><button id="tclose" class="pri hide" type="button">閉じる</button></div></div>
 <div id="nippo" class="ov hide"><h2>日報 <span id="npDate"></span></h2><div class="tx">
 <div class="nps"><div><div class="lab">走行距離(目安)</div><b id="npKm"></b></div><div><div class="lab">走行</div><b id="npTm"></b></div><div><div class="lab">待機</div><b id="npTw"></b></div><div><div class="lab">休憩</div><b id="npTr"></b></div></div>
@@ -74,6 +74,7 @@
 <div id="hrSetW" class="hide"><div class="hrsep" id="hrSet">
 <label>行き先<br><select id="hdS"></select></label><div class="lab" id="hdI"></div>
 <div class="hrg"><div><div class="lab">行き</div><b id="hpG">--</b><div class="lab" id="hpGd"></div></div><div><div class="lab">戻り</div><b id="hpB">--</b><div class="lab" id="hpBd"></div></div></div>
+<div id="hpU" class="hide" style="margin-top:6px"><div class="lab" id="hpUt"></div><div class="cb"><button id="hpUx" type="button">いつもの道を忘れる</button></div></div>
 <div class="lab" id="hpP"></div><div class="lab" id="hpS"></div>
 <div class="cb"><button id="hpC" type="button">ルートを計算する</button><button id="hpV" type="button">地図で見る</button></div><div class="lab" id="hpM"></div>
 <div style="margin-top:10px">その場で計算したルート <span class="lab" id="hpN"></span></div><div id="hpL"></div></div></div></div></div>
@@ -98,7 +99,7 @@
 <div id="hkW" class="hide"><div style="margin-top:10px">ルート計算のキー(openrouteservice)</div><div class="lab" id="hkS"></div>
 <input id="hkI" type="password" autocomplete="off" placeholder="キーを貼り付け" style="width:100%;margin-top:6px">
 <div class="cb"><button id="hkSv" type="button">保存</button><button id="hkT" type="button">接続テスト</button><button id="hkDel" type="button">キーを消す</button></div><div class="lab" id="hkM"></div>
-<div class="lab" style="margin-top:6px">ルートを計算するときだけ、出発点と行き先の2点の座標を openrouteservice(HeiGIT)に送ります。コースの線や現在地は送りません。キーはこの端末の中だけに保存します</div></div></div>
+<div class="lab" style="margin-top:6px">ルートを計算するときだけ、出発点と行き先の2点の座標を openrouteservice(HeiGIT)に送ります。道を外れて計算し直すときは、そのときの現在地を送ります。コースの線や走った道は送りません。キーはこの端末の中だけに保存します</div></div></div>
 <h3>確認用</h3><div class="mcard">
 <label class="sw"><span>デバッグモード</span><input type="checkbox" id="dbg"><i></i></label>
 <pre class="dbg hide" id="dbgI"></pre>

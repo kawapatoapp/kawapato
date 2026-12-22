@@ -290,3 +290,5 @@ body.mapfull .mnb#mnB{visibility:hidden}
 #odo{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + env(safe-area-inset-top,0px)) 16px 16px}#odo.hide{display:none}
 #odo .card{width:100%;max-width:360px;margin:0}#odo b{font-size:19px}.odr{display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:18px}
 #odI{flex:1;min-width:0;font-size:28px;font-weight:800;padding:8px 10px;text-align:right}
+/* β0.42: 行き先名はタップできる */
+#hrD.tap{text-decoration:underline dotted;text-underline-offset:4px;cursor:pointer}
